@@ -10,17 +10,25 @@ import {
 } from 'lucide-react';
 import type {
   AssetStatus,
+  Channel,
+  Episode,
   FileAttachment,
   ProductionAsset,
+  PromptTemplate,
   VideoScene,
   VoiceoverInfo,
   VoiceoverStatus,
 } from '../../../types/workspace';
 import type { Translations } from '../../../i18n/translations';
 import { createId } from '../../../db/database';
+import { renderPromptTemplate } from '../../../utils/promptTemplateHelpers';
 
 interface VoiceAndPromptsTabProps {
   episodeId: string;
+  activeChannel?: Channel | null;
+  episode?: Episode | null;
+  categoryName?: string;
+  promptTemplates?: PromptTemplate[];
   voiceoverInfo: VoiceoverInfo;
   voiceoverFiles: FileAttachment[];
   episodeAssets: ProductionAsset[];
@@ -38,6 +46,10 @@ const ASSET_STATUSES: AssetStatus[] = ['needed', 'draft', 'ready', 'approved'];
 
 export const VoiceAndPromptsTab: React.FC<VoiceAndPromptsTabProps> = ({
   episodeId,
+  activeChannel = null,
+  episode = null,
+  categoryName = '',
+  promptTemplates = [],
   voiceoverInfo,
   voiceoverFiles,
   episodeAssets,
@@ -323,6 +335,31 @@ export const VoiceAndPromptsTab: React.FC<VoiceAndPromptsTabProps> = ({
           onSubmit={handleCreatePrompt}
           className="p-3.5 rounded-lg border border-neutral-200 dark:border-[#2e2e2e] bg-neutral-50/50 dark:bg-[#202020] space-y-2.5"
         >
+          {promptTemplates.length > 0 && (
+            <select
+              value=""
+              onChange={(e) => {
+                const tpl = promptTemplates.find((x) => x.id === e.target.value);
+                if (!tpl) return;
+                setNewPromptTitle((prev) => prev || tpl.name);
+                setNewPromptText(
+                  renderPromptTemplate(tpl.template, {
+                    channel: activeChannel,
+                    episode,
+                    categoryName,
+                  })
+                );
+              }}
+              className="w-full px-2.5 py-1.5 rounded border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#252525] text-xs text-neutral-700 dark:text-neutral-200 focus:outline-none"
+            >
+              <option value="">{t.promptTemplates.insertTemplate}...</option>
+              {promptTemplates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name} ({tpl.channelId ? t.promptTemplates.scopeChannel : t.promptTemplates.scopeGeneral})
+                </option>
+              ))}
+            </select>
+          )}
           <input
             type="text"
             value={newPromptTitle}

@@ -20,11 +20,11 @@ import type {
   DatabaseViewLayout,
   DemandLevel,
   Episode,
-  HistoricalEra,
   IdeaStatus,
   SavedDatabaseView,
   ViewFilterRule,
   ViewSortRule,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { createId } from '../../db/database';
@@ -43,10 +43,17 @@ import { PropertyManagerModal } from '../database/PropertyManagerModal';
 import { BlockEditor } from '../editor/BlockEditor';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from '../common/ContextMenu';
+import { CategorySelect } from '../categories/CategorySelect';
+import type { CategoryUsageStats } from '../categories/CategoryModal';
+import { resolveCategoryById, resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface IdeasViewProps {
+  activeChannelId: string;
   ideas: ContentIdea[];
   episodes: Episode[];
+  categories: WorkspaceCategory[];
+  allCategories: WorkspaceCategory[];
+  usageByCategoryId?: Record<string, CategoryUsageStats>;
   customProperties: CustomPropertyDef[];
   allCustomDatabases: CustomDatabase[];
   savedViews: SavedDatabaseView[];
@@ -58,6 +65,8 @@ interface IdeasViewProps {
   onDeleteIdea: (id: string) => void;
   onPromoteToVideo: (idea: ContentIdea) => void;
   onOpenEpisode: (id: string) => void;
+  onSaveCategory: (category: WorkspaceCategory, isNew: boolean) => Promise<void> | void;
+  onDeleteCategory: (id: string, reassignToId: string) => Promise<void> | void;
   onAddProperty: (prop: CustomPropertyDef) => void;
   onDeleteProperty: (id: string) => void;
   onSaveView: (view: SavedDatabaseView) => void;
@@ -65,13 +74,16 @@ interface IdeasViewProps {
   onToast: (msg: string) => void;
 }
 
-const ERAS: HistoricalEra[] = ['antiquity', 'classical', 'medieval', 'early_modern', 'modern'];
 const LEVELS: DemandLevel[] = ['high', 'medium', 'low'];
 const STATUSES: IdeaStatus[] = ['backlog', 'evaluating', 'approved', 'in_production', 'archived'];
 
 export const IdeasView: React.FC<IdeasViewProps> = ({
+  activeChannelId,
   ideas,
   episodes,
+  categories,
+  allCategories,
+  usageByCategoryId,
   customProperties,
   allCustomDatabases,
   savedViews,
@@ -83,6 +95,8 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
   onDeleteIdea,
   onPromoteToVideo,
   onOpenEpisode,
+  onSaveCategory,
+  onDeleteCategory,
   onAddProperty,
   onDeleteProperty,
   onSaveView,
@@ -168,7 +182,9 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
         dataset,
         t.common.none,
         (key, raw) => {
-          if (key === 'historicalPeriod') return t.eras[raw as HistoricalEra] ?? raw;
+          if (key === 'historicalPeriod') {
+            return resolveCategoryLabel(raw, categories, t.eras, t.common.none);
+          }
           if (key === 'status') return t.ideaStatuses[raw as IdeaStatus] ?? raw;
           if (key === 'demand' || key === 'competition' || key === 'priority') {
             return t.demandLevels[raw as DemandLevel] ?? raw;
@@ -176,7 +192,7 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
           return raw;
         }
       ) as Array<{ key: string; label: string; items: ContentIdea[] }>,
-    [filtered, groupBy, customProperties, dataset, t]
+    [filtered, groupBy, customProperties, dataset, categories, t]
   );
 
   const handleCreate = (preset?: Partial<ContentIdea>) => {
@@ -185,7 +201,7 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
       id: createId('idea'),
       title: '',
       civilization: '',
-      historicalPeriod: 'antiquity',
+      historicalPeriod: categories[0]?.id ?? '',
       storyAngle: '',
       demand: 'medium',
       competition: 'low',
@@ -320,7 +336,7 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
         i.id,
         i.title,
         i.civilization,
-        t.eras[i.historicalPeriod],
+        resolveCategoryLabel(i.historicalPeriod, categories, t.eras, ''),
         i.storyAngle,
         t.demandLevels[i.demand],
         t.demandLevels[i.competition],
@@ -391,7 +407,20 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
                 {idea.civilization || '—'}
               </td>
               <td className="py-2.5 px-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                {t.eras[idea.historicalPeriod]}
+                {(() => {
+                  const cat = resolveCategoryById(idea.historicalPeriod, categories, t.eras);
+                  if (!cat) return '—';
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: cat.color ?? '#64748b' }}
+                      />
+                      {cat.icon && <span>{cat.icon}</span>}
+                      <span>{cat.name}</span>
+                    </span>
+                  );
+                })()}
               </td>
               <td className={`py-2.5 px-3 text-xs whitespace-nowrap ${levelTone(idea.demand)}`}>
                 {t.demandLevels[idea.demand]}
@@ -682,7 +711,8 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
                           </button>
                         </div>
                         <div className="text-xs text-neutral-500">
-                          {idea.civilization || t.eras[idea.historicalPeriod]}
+                          {idea.civilization ||
+                            resolveCategoryLabel(idea.historicalPeriod, categories, t.eras, '—')}
                         </div>
                       </div>
                     ))}
@@ -714,7 +744,10 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
                 >
                   <div className="space-y-1.5">
                     <div className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5">
-                      <span>{idea.civilization || t.eras[idea.historicalPeriod]}</span>
+                      <span>
+                        {idea.civilization ||
+                          resolveCategoryLabel(idea.historicalPeriod, categories, t.eras, '—')}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{t.ideaStatuses[idea.status]}</span>
                     </div>
@@ -838,26 +871,27 @@ export const IdeasView: React.FC<IdeasViewProps> = ({
                   />
                 </label>
 
-                <label className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.ideas.fields.period}</span>
-                  <select
+                  <CategorySelect
                     value={activeIdea.historicalPeriod}
-                    onChange={(e) =>
+                    onChange={(nextCatId) =>
                       onSaveIdea({
                         ...activeIdea,
-                        historicalPeriod: e.target.value as HistoricalEra,
+                        historicalPeriod: nextCatId,
                         updatedAt: Date.now(),
                       })
                     }
-                    className="px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#222222] text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
-                  >
-                    {ERAS.map((era) => (
-                      <option key={era} value={era}>
-                        {t.eras[era]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    activeChannelId={activeChannelId}
+                    categories={categories}
+                    allCategories={allCategories}
+                    usageByCategoryId={usageByCategoryId}
+                    t={t}
+                    onSaveCategory={onSaveCategory}
+                    onDeleteCategory={onDeleteCategory}
+                    allowEmpty
+                  />
+                </div>
 
                 <label className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.ideas.fields.demand}</span>

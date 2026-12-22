@@ -47,11 +47,14 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
   const [name, setName] = useState('');
   const [creatorName, setCreatorName] = useState('');
   const [logo, setLogo] = useState('');
-  const [banner, setBanner] = useState('library');
+  const [banner, setBanner] = useState('slate');
   const [description, setDescription] = useState('');
   const [language, setLanguage] = useState<Language>('en');
-  const [country, setCountry] = useState('United States');
-  const [niche, setNiche] = useState('History Documentaries');
+  const [country, setCountry] = useState('');
+  const [niche, setNiche] = useState('');
+  const [targetAudience, setTargetAudience] = useState('');
+  const [contentStyle, setContentStyle] = useState('');
+  const [toneOfVoice, setToneOfVoice] = useState('');
   const [url, setUrl] = useState('');
   const [timezone, setTimezone] = useState('UTC');
   const [currency, setCurrency] = useState<ChannelCurrency>('USD');
@@ -67,11 +70,14 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
       setName(initialChannel.name);
       setCreatorName(initialChannel.creatorName);
       setLogo(initialChannel.logo ?? '');
-      setBanner(initialChannel.banner ?? 'library');
+      setBanner(initialChannel.banner ?? 'slate');
       setDescription(initialChannel.description);
       setLanguage(initialChannel.language);
       setCountry(initialChannel.country);
       setNiche(initialChannel.niche);
+      setTargetAudience(initialChannel.targetAudience ?? '');
+      setContentStyle(initialChannel.contentStyle ?? '');
+      setToneOfVoice(initialChannel.toneOfVoice ?? '');
       setUrl(initialChannel.url);
       setTimezone(initialChannel.timezone || 'UTC');
       setCurrency(initialChannel.currency || 'USD');
@@ -84,11 +90,14 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
       setName('');
       setCreatorName('');
       setLogo('');
-      setBanner('atlas');
+      setBanner('slate');
       setDescription('');
       setLanguage('en');
-      setCountry('United States');
-      setNiche('History Documentaries');
+      setCountry('');
+      setNiche('');
+      setTargetAudience('');
+      setContentStyle('');
+      setToneOfVoice('');
       setUrl('');
       setTimezone('UTC');
       setCurrency('USD');
@@ -132,11 +141,14 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
       name: name.trim() || t.common.untitled,
       creatorName: creatorName.trim() || 'Editorial Studio',
       logo: logo.trim(),
-      banner: banner.trim() || 'library',
+      banner: banner.trim() || 'slate',
       description: description.trim(),
       language,
       country: country.trim(),
       niche: niche.trim(),
+      targetAudience: targetAudience.trim() || undefined,
+      contentStyle: contentStyle.trim() || undefined,
+      toneOfVoice: toneOfVoice.trim() || undefined,
       url: url.trim(),
       timezone,
       currency,
@@ -206,7 +218,7 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
             <div className="absolute bottom-2.5 inset-x-3.5 flex items-center gap-2.5">
-              <ChannelAvatar channel={{ name: name || 'H', logo, language }} size="md" />
+              <ChannelAvatar channel={{ name: name || 'C', logo, language }} size="md" />
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white truncate">
                   {name || t.channels.fields.name}
@@ -414,6 +426,42 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="px-3 py-2 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#252525] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none resize-y"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-neutral-600 dark:text-neutral-400">
+                {t.channels.fields.targetAudience}
+              </span>
+              <input
+                type="text"
+                value={targetAudience}
+                onChange={(e) => setTargetAudience(e.target.value)}
+                className="px-3 py-2 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#252525] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-neutral-600 dark:text-neutral-400">
+                {t.channels.fields.contentStyle}
+              </span>
+              <input
+                type="text"
+                value={contentStyle}
+                onChange={(e) => setContentStyle(e.target.value)}
+                className="px-3 py-2 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#252525] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+              />
+            </label>
+
+            <label className="sm:col-span-2 flex flex-col gap-1">
+              <span className="font-medium text-neutral-600 dark:text-neutral-400">
+                {t.channels.fields.toneOfVoice}
+              </span>
+              <input
+                type="text"
+                value={toneOfVoice}
+                onChange={(e) => setToneOfVoice(e.target.value)}
+                className="px-3 py-2 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#252525] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
               />
             </label>
           </div>

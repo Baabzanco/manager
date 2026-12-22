@@ -36,6 +36,8 @@ function slugifyName(input: string): string {
 export async function exportWorkspaceAsJSON(): Promise<void> {
   const [
     channels,
+    categories,
+    promptTemplates,
     ideas,
     episodes,
     sources,
@@ -54,6 +56,8 @@ export async function exportWorkspaceAsJSON(): Promise<void> {
     settings,
   ] = await Promise.all([
     db.channels.toArray(),
+    db.categories.toArray(),
+    db.promptTemplates.toArray(),
     db.ideas.toArray(),
     db.episodes.toArray(),
     db.sources.toArray(),
@@ -73,12 +77,14 @@ export async function exportWorkspaceAsJSON(): Promise<void> {
   ]);
 
   const bundle: WorkspaceExportBundle = {
-    schemaVersion: 4,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
-    app: 'History Creator HQ',
+    app: 'Creator Studio HQ',
     scope: 'workspace',
     data: {
       channels,
+      categories,
+      promptTemplates,
       ideas,
       episodes,
       sources,
@@ -100,7 +106,7 @@ export async function exportWorkspaceAsJSON(): Promise<void> {
 
   const stamp = new Date().toISOString().slice(0, 10);
   triggerDownload(
-    `history-creator-hq-workspace-${stamp}.json`,
+    `creator-studio-hq-workspace-${stamp}.json`,
     JSON.stringify(bundle, null, 2),
     'application/json;charset=utf-8'
   );
@@ -111,6 +117,8 @@ export async function exportChannelAsJSON(channelId: string): Promise<void> {
   if (!channel) return;
 
   const [
+    categories,
+    promptTemplates,
     ideas,
     episodes,
     sources,
@@ -128,6 +136,8 @@ export async function exportChannelAsJSON(channelId: string): Promise<void> {
     customRecords,
     settings,
   ] = await Promise.all([
+    db.categories.where('channelId').equals(channelId).toArray(),
+    db.promptTemplates.where('channelId').equals(channelId).toArray(),
     db.ideas.where('channelId').equals(channelId).toArray(),
     db.episodes.where('channelId').equals(channelId).toArray(),
     db.sources.where('channelId').equals(channelId).toArray(),
@@ -147,13 +157,15 @@ export async function exportChannelAsJSON(channelId: string): Promise<void> {
   ]);
 
   const bundle: WorkspaceExportBundle = {
-    schemaVersion: 4,
+    schemaVersion: 6,
     exportedAt: new Date().toISOString(),
-    app: 'History Creator HQ',
+    app: 'Creator Studio HQ',
     scope: 'channel',
     sourceChannelId: channelId,
     data: {
       channels: [channel],
+      categories,
+      promptTemplates,
       ideas,
       episodes,
       sources,
@@ -200,6 +212,8 @@ export function parseWorkspaceJSON(rawText: string): WorkspaceExportBundle {
 
 const ALL_TX_TABLES = [
   db.channels,
+  db.categories,
+  db.promptTemplates,
   db.ideas,
   db.episodes,
   db.sources,
@@ -236,6 +250,8 @@ export async function importChannelBackup(
 ): Promise<string> {
   const {
     channels = [],
+    categories = [],
+    promptTemplates = [],
     ideas = [],
     episodes,
     sources,
@@ -272,13 +288,13 @@ export async function importChannelBackup(
       : {
           id: newChannelId,
           name: fallbackSettings?.channelName || 'Imported Channel',
-          creatorName: fallbackSettings?.creatorName || 'Editorial Studio',
+          creatorName: fallbackSettings?.creatorName || 'Creator Studio',
           logo: '',
-          banner: 'library',
+          banner: 'slate',
           description: '',
           language: fallbackSettings?.language ?? 'en',
-          country: 'United States',
-          niche: 'History Documentaries',
+          country: '',
+          niche: '',
           url: '',
           timezone: 'UTC',
           currency: 'USD',
@@ -302,7 +318,9 @@ export async function importChannelBackup(
       return idMap.get(oldId)!;
     };
     const remapRef = (oldId: string): string => (oldId ? idMap.get(oldId) ?? '' : '');
+    const remapCategoryRef = (oldId: string): string => (oldId ? idMap.get(oldId) ?? oldId : '');
 
+    categories.forEach((c) => mapId(c.id, 'cat'));
     episodes.forEach((e) => mapId(e.id, 'ep'));
     sources.forEach((s) => mapId(s.id, 'src'));
     competitors.forEach((c) => mapId(c.id, 'cmp'));
@@ -311,14 +329,34 @@ export async function importChannelBackup(
 
     await db.transaction('rw', ALL_TX_TABLES, async () => {
       await db.channels.put(newChannel);
+      if (categories.length) {
+        await db.categories.bulkPut(
+          categories.map((c) => ({ ...c, id: mapId(c.id, 'cat'), channelId: newChannelId }))
+        );
+      }
+      if (promptTemplates.length) {
+        await db.promptTemplates.bulkPut(
+          promptTemplates.map((pt) => ({
+            ...pt,
+            id: createId('ptpl'),
+            channelId: newChannelId,
+          }))
+        );
+      }
       await db.sources.bulkPut(
-        sources.map((s) => ({ ...s, id: mapId(s.id, 'src'), channelId: newChannelId }))
+        sources.map((s) => ({
+          ...s,
+          id: mapId(s.id, 'src'),
+          channelId: newChannelId,
+          era: remapCategoryRef(s.era),
+        }))
       );
       await db.episodes.bulkPut(
         episodes.map((e) => ({
           ...e,
           id: mapId(e.id, 'ep'),
           channelId: newChannelId,
+          era: remapCategoryRef(e.era),
           sourceIds: e.sourceIds.map(remapRef).filter(Boolean),
         }))
       );
@@ -327,6 +365,7 @@ export async function importChannelBackup(
           ...i,
           id: createId('idea'),
           channelId: newChannelId,
+          historicalPeriod: remapCategoryRef(i.historicalPeriod),
           linkedEpisodeId: remapRef(i.linkedEpisodeId),
         }))
       );
@@ -362,6 +401,7 @@ export async function importChannelBackup(
           ...ev,
           id: createId('evt'),
           channelId: newChannelId,
+          era: remapCategoryRef(ev.era),
           linkedEpisodeIds: ev.linkedEpisodeIds.map(remapRef).filter(Boolean),
         }))
       );
@@ -435,6 +475,16 @@ export async function importChannelBackup(
       await db.channels.put({ ...sourceChannelMeta, id: destChannelId, updatedAt: now });
     }
 
+    if (categories.length) {
+      await db.categories.bulkPut(
+        categories.map((c) => ({ ...c, channelId: destChannelId }))
+      );
+    }
+    if (promptTemplates.length) {
+      await db.promptTemplates.bulkPut(
+        promptTemplates.map((pt) => ({ ...pt, channelId: destChannelId }))
+      );
+    }
     await db.ideas.bulkPut(stampChannelIdOnArray(ideas, destChannelId, true));
     await db.episodes.bulkPut(stampChannelIdOnArray(episodes, destChannelId, true));
     await db.sources.bulkPut(stampChannelIdOnArray(sources, destChannelId, true));
@@ -473,6 +523,8 @@ export async function importWorkspaceBundle(
 
   const {
     channels = [],
+    categories = [],
+    promptTemplates = [],
     ideas = [],
     episodes,
     sources,
@@ -505,14 +557,14 @@ export async function importWorkspaceBundle(
     : [
         {
           id: fallbackChannelId,
-          name: legacySettings?.channelName || 'History Creator HQ',
-          creatorName: legacySettings?.creatorName || 'Editorial Studio',
+          name: legacySettings?.channelName || 'Creator Studio HQ',
+          creatorName: legacySettings?.creatorName || 'Creator Studio',
           logo: '',
-          banner: 'library',
+          banner: 'slate',
           description: '',
           language: legacySettings?.language ?? 'en',
-          country: 'United States',
-          niche: 'History Documentaries',
+          country: '',
+          niche: '',
           url: '',
           timezone: 'UTC',
           currency: 'USD',
@@ -533,6 +585,8 @@ export async function importWorkspaceBundle(
   await db.transaction('rw', ALL_TX_TABLES, async () => {
     if (mode === 'replace') {
       await db.channels.clear();
+      await db.categories.clear();
+      await db.promptTemplates.clear();
       await db.ideas.clear();
       await db.episodes.clear();
       await db.sources.clear();
@@ -551,6 +605,22 @@ export async function importWorkspaceBundle(
     }
 
     await db.channels.bulkPut(resolvedChannels);
+    if (categories.length) {
+      await db.categories.bulkPut(
+        categories.map((c) => ({
+          ...c,
+          channelId: c.channelId === null ? null : c.channelId || fallbackChannelId,
+        }))
+      );
+    }
+    if (promptTemplates.length) {
+      await db.promptTemplates.bulkPut(
+        promptTemplates.map((pt) => ({
+          ...pt,
+          channelId: pt.channelId === null ? null : pt.channelId || fallbackChannelId,
+        }))
+      );
+    }
     if (ideas.length) await db.ideas.bulkPut(stampChannelIdOnArray(ideas, fallbackChannelId));
     if (episodes.length)
       await db.episodes.bulkPut(stampChannelIdOnArray(episodes, fallbackChannelId));

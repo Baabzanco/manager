@@ -16,13 +16,13 @@ import type {
   CustomPropertyDef,
   DatabaseViewLayout,
   Episode,
-  HistoricalEra,
   ResearchSource,
   SavedDatabaseView,
   SourceType,
   VerificationStatus,
   ViewFilterRule,
   ViewSortRule,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { createId } from '../../db/database';
@@ -38,10 +38,17 @@ import { DatabaseToolbar, type DatabaseFieldOption } from '../database/DatabaseT
 import { PropertyDisplay, PropertyEditor } from '../database/PropertyControls';
 import { PropertyManagerModal } from '../database/PropertyManagerModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { CategorySelect } from '../categories/CategorySelect';
+import type { CategoryUsageStats } from '../categories/CategoryModal';
+import { resolveCategoryById, resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface SourcesViewProps {
+  activeChannelId: string;
   sources: ResearchSource[];
   episodes: Episode[];
+  categories: WorkspaceCategory[];
+  allCategories: WorkspaceCategory[];
+  usageByCategoryId?: Record<string, CategoryUsageStats>;
   customProperties: CustomPropertyDef[];
   allCustomDatabases: CustomDatabase[];
   savedViews: SavedDatabaseView[];
@@ -51,6 +58,8 @@ interface SourcesViewProps {
   t: Translations;
   onSaveSource: (source: ResearchSource) => void;
   onDeleteSource: (id: string) => void;
+  onSaveCategory: (category: WorkspaceCategory, isNew: boolean) => Promise<void> | void;
+  onDeleteCategory: (id: string, reassignToId: string) => Promise<void> | void;
   onAddProperty: (prop: CustomPropertyDef) => void;
   onDeleteProperty: (id: string) => void;
   onSaveView: (view: SavedDatabaseView) => void;
@@ -59,12 +68,15 @@ interface SourcesViewProps {
 }
 
 const SOURCE_TYPES: SourceType[] = ['primary', 'book', 'paper', 'archive', 'documentary'];
-const ERAS: HistoricalEra[] = ['antiquity', 'classical', 'medieval', 'early_modern', 'modern'];
 const VERIFICATIONS: VerificationStatus[] = ['verified', 'cross_check', 'unverified'];
 
 export const SourcesView: React.FC<SourcesViewProps> = ({
+  activeChannelId,
   sources,
   episodes,
+  categories,
+  allCategories,
+  usageByCategoryId,
   customProperties,
   allCustomDatabases,
   savedViews,
@@ -74,6 +86,8 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
   t,
   onSaveSource,
   onDeleteSource,
+  onSaveCategory,
+  onDeleteCategory,
   onAddProperty,
   onDeleteProperty,
   onSaveView,
@@ -157,12 +171,12 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
         t.common.none,
         (key, raw) => {
           if (key === 'sourceType') return t.sourceTypes[raw as SourceType] ?? raw;
-          if (key === 'era') return t.eras[raw as HistoricalEra] ?? raw;
+          if (key === 'era') return resolveCategoryLabel(raw, categories, t.eras, t.common.none);
           if (key === 'verification') return t.verifications[raw as VerificationStatus] ?? raw;
           return raw;
         }
       ) as Array<{ key: string; label: string; items: ResearchSource[] }>,
-    [filtered, groupBy, customProperties, dataset, t]
+    [filtered, groupBy, customProperties, dataset, categories, t]
   );
 
   const handleCreateSource = () => {
@@ -172,7 +186,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
       title: '',
       author: '',
       sourceType: 'primary',
-      era: 'antiquity',
+      era: categories[0]?.id ?? '',
       region: '',
       yearPeriod: '',
       verification: 'cross_check',
@@ -259,7 +273,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
         s.title,
         s.author,
         t.sourceTypes[s.sourceType],
-        t.eras[s.era],
+        resolveCategoryLabel(s.era, categories, t.eras, ''),
         s.region,
         s.yearPeriod,
         t.verifications[s.verification],
@@ -322,7 +336,20 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                 {t.sourceTypes[src.sourceType]}
               </td>
               <td className="py-2.5 px-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                {t.eras[src.era]}
+                {(() => {
+                  const cat = resolveCategoryById(src.era, categories, t.eras);
+                  if (!cat) return '—';
+                  return (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: cat.color ?? '#64748b' }}
+                      />
+                      {cat.icon && <span>{cat.icon}</span>}
+                      <span>{cat.name}</span>
+                    </span>
+                  );
+                })()}
               </td>
               <td
                 className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap ${verificationColor(
@@ -521,7 +548,7 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                     className="pt-2.5 border-t border-neutral-100 dark:border-[#2b2b2b] flex items-center justify-between text-xs text-neutral-500"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span>{t.eras[src.era]}</span>
+                    <span>{resolveCategoryLabel(src.era, categories, t.eras, '—')}</span>
                     <button
                       type="button"
                       onClick={() => copyCitation(src)}
@@ -645,26 +672,27 @@ export const SourcesView: React.FC<SourcesViewProps> = ({
                   </select>
                 </label>
 
-                <label className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.sources.fields.era}</span>
-                  <select
+                  <CategorySelect
                     value={activeSource.era}
-                    onChange={(e) =>
+                    onChange={(nextCatId) =>
                       onSaveSource({
                         ...activeSource,
-                        era: e.target.value as HistoricalEra,
+                        era: nextCatId,
                         updatedAt: Date.now(),
                       })
                     }
-                    className="px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#222222] text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
-                  >
-                    {ERAS.map((era) => (
-                      <option key={era} value={era}>
-                        {t.eras[era]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    activeChannelId={activeChannelId}
+                    categories={categories}
+                    allCategories={allCategories}
+                    usageByCategoryId={usageByCategoryId}
+                    t={t}
+                    onSaveCategory={onSaveCategory}
+                    onDeleteCategory={onDeleteCategory}
+                    allowEmpty
+                  />
+                </div>
 
                 <label className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.sources.fields.verification}</span>

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type {
   AnalyticsSnapshot,
+  Channel,
   ChannelCurrency,
   CoverId,
   CustomPropertyDef,
@@ -29,11 +30,11 @@ import type {
   FactCheckNote,
   FactCheckStatus,
   HistoricalBeatItem,
-  HistoricalEra,
   PageTemplate,
   ProductionAsset,
   ProductionStage,
   ProductionTask,
+  PromptTemplate,
   PropertyValue,
   ResearchSource,
   ThumbnailConceptItem,
@@ -41,6 +42,7 @@ import type {
   VideoScene,
   VideoSeoMetadata,
   VoiceoverInfo,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { COVER_ASSETS, PRODUCTION_STAGES, createId } from '../../db/database';
@@ -51,9 +53,18 @@ import type { WorkspaceDataset } from '../../utils/notionEngine';
 import { ScenePlannerTab } from './episode-tabs/ScenePlannerTab';
 import { VoiceAndPromptsTab } from './episode-tabs/VoiceAndPromptsTab';
 import { PostAnalyticsTab, SeoTab } from './episode-tabs/SeoAndAnalyticsTab';
+import { CategorySelect } from '../categories/CategorySelect';
+import type { CategoryUsageStats } from '../categories/CategoryModal';
+import { resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface EpisodeDetailModalProps {
+  activeChannelId: string;
+  activeChannel?: Channel | null;
   episode: Episode;
+  categories: WorkspaceCategory[];
+  allCategories: WorkspaceCategory[];
+  usageByCategoryId?: Record<string, CategoryUsageStats>;
+  promptTemplates?: PromptTemplate[];
   customProperties: CustomPropertyDef[];
   templates: PageTemplate[];
   dataset: WorkspaceDataset;
@@ -67,6 +78,8 @@ interface EpisodeDetailModalProps {
   onDuplicate: (episode: Episode) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
+  onSaveCategory: (category: WorkspaceCategory, isNew: boolean) => Promise<void> | void;
+  onDeleteCategory: (id: string, reassignToId: string) => Promise<void> | void;
   onAddSource: (source: ResearchSource) => void;
   onSaveAsset: (asset: ProductionAsset) => void;
   onDeleteAsset: (id: string) => void;
@@ -88,14 +101,6 @@ type ModalTab =
   | 'analytics';
 
 const FORMATS: VideoFormat[] = ['documentary', 'essay', 'map_explainer', 'short'];
-
-const ERAS: HistoricalEra[] = [
-  'antiquity',
-  'classical',
-  'medieval',
-  'early_modern',
-  'modern',
-];
 
 const COVERS: CoverId[] = ['none', 'relief', 'atlas', 'library', 'slate', 'parchment'];
 
@@ -130,7 +135,13 @@ const buildDefaultSeo = (episode: Episode): VideoSeoMetadata => ({
 });
 
 export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
+  activeChannelId,
+  activeChannel = null,
   episode,
+  categories,
+  allCategories,
+  usageByCategoryId,
+  promptTemplates = [],
   customProperties,
   templates,
   dataset,
@@ -144,6 +155,8 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
   onDuplicate,
   onDelete,
   onClose,
+  onSaveCategory,
+  onDeleteCategory,
   onAddSource,
   onSaveAsset,
   onDeleteAsset,
@@ -412,13 +425,13 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
       },
       {
         id: createId('chk'),
-        label: 'SFX risers, ambient historical beds & music stems ducked (-14 LUFS)',
+        label: 'SFX risers, ambient audio beds & music stems ducked (-14 LUFS)',
         category: 'audio_mix',
         done: false,
       },
       {
         id: createId('chk'),
-        label: 'Color grade & film grain LUT matched across archival stills',
+        label: 'Color grade & visual style LUT matched across media and graphics',
         category: 'color_grade',
         done: false,
       },
@@ -846,22 +859,24 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
                     </select>
                   </label>
 
-                  <label className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1">
                     <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
                       {t.episodes.fields.era}
                     </span>
-                    <select
+                    <CategorySelect
                       value={episode.era}
-                      onChange={(e) => patchEpisode({ era: e.target.value as HistoricalEra })}
-                      className="w-full px-2.5 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#222222] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
-                    >
-                      {ERAS.map((era) => (
-                        <option key={era} value={era}>
-                          {t.eras[era]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={(nextCatId) => patchEpisode({ era: nextCatId })}
+                      activeChannelId={activeChannelId}
+                      categories={categories}
+                      allCategories={allCategories}
+                      usageByCategoryId={usageByCategoryId}
+                      t={t}
+                      onSaveCategory={onSaveCategory}
+                      onDeleteCategory={onDeleteCategory}
+                      allowEmpty
+                      compact
+                    />
+                  </div>
 
                   <label className="flex flex-col gap-1">
                     <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -883,7 +898,7 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
                       type="text"
                       value={episode.civilization ?? ''}
                       onChange={(e) => patchEpisode({ civilization: e.target.value })}
-                      placeholder="Achaemenid Persia, Roman Empire..."
+                      placeholder="e.g. Sub-topic, Theme, Region..."
                       className="w-full px-2.5 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#222222] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
                     />
                   </label>
@@ -896,7 +911,7 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
                       type="text"
                       value={episode.topic ?? ''}
                       onChange={(e) => patchEpisode({ topic: e.target.value })}
-                      placeholder="Primary Sources, Trade & Logistics..."
+                      placeholder="e.g. Analysis, Tutorial, Review..."
                       className="w-full px-2.5 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#222222] text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
                     />
                   </label>
@@ -1277,6 +1292,10 @@ export const EpisodeDetailModal: React.FC<EpisodeDetailModalProps> = ({
             {activeTab === 'voicePrompts' && (
               <VoiceAndPromptsTab
                 episodeId={episode.id}
+                activeChannel={activeChannel}
+                episode={episode}
+                categoryName={resolveCategoryLabel(episode.era, categories, t.eras, '')}
+                promptTemplates={promptTemplates}
                 voiceoverInfo={voiceoverInfo}
                 voiceoverFiles={voiceoverFiles}
                 episodeAssets={episodeAssets}

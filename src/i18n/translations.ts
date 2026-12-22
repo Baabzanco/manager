@@ -9,6 +9,7 @@ import type {
   IdeaStatus,
   Language,
   ProductionStage,
+  PromptTemplateCategory,
   PublishVisibility,
   SceneStatus,
   SnapshotWindow,
@@ -519,6 +520,24 @@ export interface Translations {
       custom: string;
     };
   };
+  promptTemplates: {
+    tabPageTemplates: string;
+    tabPromptTemplates: string;
+    newPromptTemplate: string;
+    name: string;
+    description: string;
+    category: string;
+    scope: string;
+    scopeChannel: string;
+    scopeGeneral: string;
+    contentLabel: string;
+    variablesLabel: string;
+    previewLabel: string;
+    emptyState: string;
+    insertTemplate: string;
+    duplicatePrompt: string;
+    categories: Record<PromptTemplateCategory, string>;
+  };
   settings: {
     title: string;
     subtitle: string;
@@ -608,6 +627,9 @@ export interface Translations {
       publishTime: string;
       scheduleNotes: string;
       contentStrategy: string;
+      targetAudience: string;
+      contentStyle: string;
+      toneOfVoice: string;
     };
     scheduleSection: string;
     days: Record<string, string>;
@@ -639,6 +661,48 @@ export interface Translations {
       revenue: string;
       avgCtr: string;
     };
+  };
+  categories: {
+    label: string;
+    sectionSubtitle: string;
+    selectPlaceholder: string;
+    searchPlaceholder: string;
+    channelSection: string;
+    channelSectionDesc: string;
+    generalSection: string;
+    generalSectionDesc: string;
+    generalBadge: string;
+    channelBadge: string;
+    addCategory: string;
+    addGeneralCategory: string;
+    editCategory: string;
+    manageCategories: string;
+    deleteCategory: string;
+    newCategoryShort: string;
+    noCategories: string;
+    noGeneralCategories: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+    colorLabel: string;
+    iconLabel: string;
+    duplicateError: string;
+    createdToast: string;
+    updatedToast: string;
+    deletedToast: string;
+    usageCount: string;
+    ideasLabel: string;
+    videosLabel: string;
+    sourcesLabel: string;
+    eventsLabel: string;
+    deleteConfirmTitle: string;
+    deleteConfirmBody: string;
+    deleteHasLinksWarning: string;
+    reassignLabel: string;
+    clearAssignment: string;
+    unassigned: string;
+    allCategories: string;
   };
   production: {
     pipelineFlow: string;
@@ -737,7 +801,7 @@ export interface Translations {
   };
   stages: Record<ProductionStage, string>;
   formats: Record<VideoFormat, string>;
-  eras: Record<HistoricalEra, string>;
+  eras: Record<string, string>;
   demandLevels: Record<DemandLevel, string>;
   ideaStatuses: Record<IdeaStatus, string>;
   sourceTypes: Record<SourceType, string>;
@@ -804,7 +868,7 @@ export interface Translations {
 
 export const translations: Record<Language, Translations> = {
   en: {
-    appName: 'History Creator HQ',
+    appName: 'Creator Studio HQ',
     localFirstBadge: 'Local IndexedDB',
     searchPlaceholder: 'Search videos, ideas, sources, prompts, competitors...',
     searchShortcut: '⌘K',
@@ -821,9 +885,9 @@ export const translations: Record<Language, Translations> = {
       competitors: 'Competitor Research',
       analytics: 'Analytics',
       tasks: 'Tasks',
-      timeline: 'Historical Timeline',
+      timeline: 'Key Milestones',
       notes: 'Channel Wiki',
-      templates: 'Page Templates',
+      templates: 'Templates & Prompts',
       settings: 'Settings & Backup',
     },
     sidebar: {
@@ -909,7 +973,7 @@ export const translations: Record<Language, Translations> = {
     },
     ideas: {
       title: 'Content Ideas',
-      subtitle: 'Capture and score historical video concepts by civilization, period, story angle, audience demand, and competition.',
+      subtitle: 'Capture and score video concepts by topic, category, angle, audience demand, and competition.',
       newIdea: 'New Idea',
       views: {
         table: 'Table',
@@ -917,9 +981,9 @@ export const translations: Record<Language, Translations> = {
       },
       fields: {
         title: 'Idea Title',
-        civilization: 'Civilization / Region',
-        period: 'Historical Period',
-        storyAngle: 'Story Angle / Hook',
+        civilization: 'Subtopic / Series',
+        period: 'Category',
+        storyAngle: 'Angle / Hook',
         demand: 'Demand',
         competition: 'Competition',
         priority: 'Priority',
@@ -943,9 +1007,9 @@ export const translations: Record<Language, Translations> = {
       fields: {
         title: 'Video Title',
         series: 'Series / Playlist',
-        civilization: 'Civilization / Region',
+        civilization: 'Subtopic / Region',
         topic: 'Video Topic',
-        era: 'Historical Era',
+        era: 'Category',
         stage: 'Stage',
         format: 'Format',
         targetDate: 'Publish Date',
@@ -972,11 +1036,11 @@ export const translations: Record<Language, Translations> = {
       },
       covers: {
         none: 'No Cover',
-        relief: 'Ancient Relief',
-        atlas: 'Antique Atlas',
-        library: 'Archival Library',
+        relief: 'Warm Editorial',
+        atlas: 'Ocean Horizon',
+        library: 'Deep Studio',
         slate: 'Dark Slate',
-        parchment: 'Warm Parchment',
+        parchment: 'Warm Neutral',
       },
       attachSource: 'Link a source from library...',
       detachSource: 'Unlink',
@@ -1002,7 +1066,7 @@ export const translations: Record<Language, Translations> = {
     },
     sources: {
       title: 'Research Library',
-      subtitle: 'Catalog books, academic articles, primary historical sources, URLs, notes, and reliability ratings.',
+      subtitle: 'Catalog books, articles, primary references, URLs, notes, and reliability ratings.',
       newSource: 'Add Source',
       views: {
         table: 'Table',
@@ -1010,14 +1074,14 @@ export const translations: Record<Language, Translations> = {
       },
       fields: {
         title: 'Source Title',
-        author: 'Author / Chronicler',
+        author: 'Author / Publisher',
         type: 'Source Type',
-        era: 'Historical Era',
-        region: 'Region / Civilization',
-        yearPeriod: 'Date / Composition Period',
+        era: 'Category',
+        region: 'Subtopic / Scope',
+        yearPeriod: 'Publication Date / Year',
         verification: 'Verification',
         reliability: 'Reliability Rating',
-        url: 'Source URL / Archive',
+        url: 'Source URL / Reference',
         citation: 'Formatted Citation',
         keyQuotes: 'Key Quotes & Excerpts',
         notes: 'Research Notes',
@@ -1044,7 +1108,7 @@ export const translations: Record<Language, Translations> = {
     },
     competitors: {
       title: 'Competitor Research',
-      subtitle: 'Benchmark rival history channels, standout videos, view counts, winning topics, and publishing cadences.',
+      subtitle: 'Benchmark peer channels, standout videos, view counts, winning topics, and publishing cadences.',
       newChannel: 'Add Channel',
       newVideo: 'Log Competitor Video',
       tabs: {
@@ -1092,7 +1156,7 @@ export const translations: Record<Language, Translations> = {
         watchHours: 'Watch Hours',
         subscriberGrowth: 'Subscriber Growth',
         revenue: 'Estimated Revenue',
-        byCivilization: 'Performance by Civilization',
+        byCivilization: 'Performance by Category',
         byTopic: 'Performance by Video Topic',
         metricLabel: 'Metric',
         noData: 'Log snapshots to populate this chart from real stored data.',
@@ -1134,31 +1198,31 @@ export const translations: Record<Language, Translations> = {
       emptyState: 'No analytics snapshots logged yet.',
     },
     timeline: {
-      title: 'Historical Timeline',
-      subtitle: 'Chronological reference of key events, dynasties, and turning points linked to your video pipeline.',
-      newEvent: 'Add Event',
+      title: 'Key Milestones',
+      subtitle: 'Chronological tracker of events, launches, releases, and milestones linked to your video pipeline.',
+      newEvent: 'Add Milestone',
       views: {
         chronological: 'Chronological',
         table: 'Table',
       },
       fields: {
-        yearSort: 'Sort Year (Numeric)',
-        yearSortHelp: 'Use negative numbers for BCE (e.g., -330 for 330 BCE).',
-        yearLabel: 'Display Date / Year',
-        title: 'Historical Event',
-        era: 'Era',
-        region: 'Region',
-        significance: 'Historical Significance',
+        yearSort: 'Sort Order / Year (Numeric)',
+        yearSortHelp: 'Use a numeric year or index to sort items (e.g., 2026 or negative numbers for earlier dates).',
+        yearLabel: 'Display Date / Label',
+        title: 'Milestone Title',
+        era: 'Category',
+        region: 'Scope / Location',
+        significance: 'Key Takeaway / Impact',
         linkedEpisodes: 'Linked Videos',
       },
       spinEpisode: 'Create Video in Production',
-      episodeCreatedFromEvent: 'New video created in Video Production and linked to this event.',
-      emptyState: 'No timeline events recorded for this filter.',
+      episodeCreatedFromEvent: 'New video created in Video Production and linked to this milestone.',
+      emptyState: 'No milestones recorded for this filter.',
     },
     tasks: {
       title: 'Tasks',
       subtitle: 'Manage production tasks with priorities, deadlines, departments, and direct video relations.',
-      quickAddPlaceholder: 'Add a new task (e.g., Verify translation, Export map overlay)...',
+      quickAddPlaceholder: 'Add a new task (e.g., Verify facts, Export graphics)...',
       addTask: 'Add Task',
       fields: {
         title: 'Task',
@@ -1189,7 +1253,7 @@ export const translations: Record<Language, Translations> = {
       openLink: 'Open',
       imageUrl: 'Paste image URL...',
       uploadImage: 'Upload image',
-      imageCaption: 'Image caption or archival credit...',
+      imageCaption: 'Image caption or credit...',
       addRow: 'Add row',
       addCol: 'Add column',
       removeRow: 'Remove row',
@@ -1199,7 +1263,7 @@ export const translations: Record<Language, Translations> = {
         bullet_list: 'Bullet List',
         numbered_list: 'Numbered List',
         quote: 'Source Quote',
-        callout: 'Fact-Check Note',
+        callout: 'Review Note',
         checklist: 'Checklist',
         timestamp: 'Chapter / Timecode',
         link: 'Link',
@@ -1209,10 +1273,10 @@ export const translations: Record<Language, Translations> = {
       },
       placeholders: {
         heading: 'Section heading...',
-        paragraph: 'Write narration, historical context, or production notes...',
+        paragraph: 'Write narration, context, or production notes...',
         listItem: 'List item...',
-        quote: 'Paste primary source excerpt and attribution...',
-        callout: 'Fact-check reminder, archival caveat, or visual cue...',
+        quote: 'Paste reference quote and attribution...',
+        callout: 'Fact-check reminder, note, or visual cue...',
         checklist: 'Shot list or verification item...',
         timestamp: 'Chapter title or scene cue...',
         timecode: '00:00',
@@ -1288,8 +1352,8 @@ export const translations: Record<Language, Translations> = {
       restoredToast: 'Restored from archive.',
     },
     templates: {
-      title: 'Page Templates',
-      subtitle: 'Reusable blueprints for history documentaries, map explainers, primary source breakdowns, and wiki docs.',
+      title: 'Templates & Prompts',
+      subtitle: 'Reusable blueprints for video scripts, research briefs, wiki pages, and dynamic prompt templates.',
       newTemplate: 'New Template',
       useTemplate: 'Use Template',
       applyTemplate: 'Insert Template Blocks',
@@ -1302,6 +1366,32 @@ export const translations: Record<Language, Translations> = {
         ideas: 'Content Ideas',
         notes: 'Channel Wiki',
         custom: 'Custom Databases',
+      },
+    },
+    promptTemplates: {
+      tabPageTemplates: 'Page Templates',
+      tabPromptTemplates: 'Prompt Templates',
+      newPromptTemplate: 'New Prompt Template',
+      name: 'Template Name',
+      description: 'Description',
+      category: 'Prompt Type',
+      scope: 'Scope',
+      scopeChannel: 'Active Channel',
+      scopeGeneral: 'General (All Channels)',
+      contentLabel: 'Prompt Body (supports {{variables}})',
+      variablesLabel: 'Insert Variable',
+      previewLabel: 'Live Preview',
+      emptyState: 'No prompt templates yet. Create reusable prompts with dynamic variables for any niche.',
+      insertTemplate: 'Insert from Prompt Template',
+      duplicatePrompt: 'Duplicate Prompt',
+      categories: {
+        script: 'Script',
+        thumbnail: 'Thumbnail',
+        visual: 'Visual / Scene',
+        seo: 'SEO & Metadata',
+        research: 'Research',
+        idea: 'Idea Generation',
+        custom: 'Custom',
       },
     },
     settings: {
@@ -1384,7 +1474,7 @@ export const translations: Record<Language, Translations> = {
         description: 'Channel Description',
         language: 'Channel Language & Direction',
         country: 'Country / Target Region',
-        niche: 'History Niche',
+        niche: 'Channel Niche / Topic',
         url: 'YouTube Channel URL',
         timezone: 'Timezone',
         currency: 'Revenue Currency',
@@ -1393,6 +1483,9 @@ export const translations: Record<Language, Translations> = {
         publishTime: 'Default Publish Time',
         scheduleNotes: 'Schedule & Cadence Notes',
         contentStrategy: 'Editorial Content Strategy',
+        targetAudience: 'Target Audience',
+        contentStyle: 'Content Style',
+        toneOfVoice: 'Tone of Voice',
       },
       scheduleSection: 'Publishing Schedule & Strategy',
       days: {
@@ -1407,7 +1500,7 @@ export const translations: Record<Language, Translations> = {
     },
     allChannels: {
       title: 'All Channels Overview',
-      subtitle: 'Combined studio telemetry, performance comparisons, and upcoming releases across all isolated YouTube channel workspaces.',
+      subtitle: 'Combined studio analytics, performance comparisons, and upcoming releases across all isolated YouTube channel workspaces.',
       totalChannels: 'Active Channels',
       totalInProduction: 'In Production (All)',
       totalPublished: 'Published Videos (All)',
@@ -1433,6 +1526,48 @@ export const translations: Record<Language, Translations> = {
         avgCtr: 'Avg CTR',
       },
     },
+    categories: {
+      label: 'Category',
+      sectionSubtitle: 'Create, edit, and organize channel-private categories or shared General categories usable across every channel.',
+      selectPlaceholder: 'Select category...',
+      searchPlaceholder: 'Search categories...',
+      channelSection: 'Channel Categories',
+      channelSectionDesc: 'Categories created here are private to the active channel and never appear in other channels.',
+      generalSection: 'General Categories (All Channels)',
+      generalSectionDesc: 'Shared categories available inside every channel workspace alongside channel-specific categories.',
+      generalBadge: 'General',
+      channelBadge: 'Channel',
+      addCategory: 'Add Category',
+      addGeneralCategory: 'Add General Category',
+      editCategory: 'Edit Category',
+      manageCategories: 'Manage Categories',
+      deleteCategory: 'Delete Category',
+      newCategoryShort: 'Add new category...',
+      noCategories: 'No custom categories for this channel yet.',
+      noGeneralCategories: 'No general categories defined yet.',
+      nameLabel: 'Category Name',
+      namePlaceholder: 'e.g., Tutorials, News, Deep Dives, Reviews...',
+      descriptionLabel: 'Description (optional)',
+      descriptionPlaceholder: 'Short note about what belongs in this category',
+      colorLabel: 'Color',
+      iconLabel: 'Icon',
+      duplicateError: 'A category with this name already exists in this scope.',
+      createdToast: 'Category created.',
+      updatedToast: 'Category updated.',
+      deletedToast: 'Category deleted.',
+      usageCount: 'items',
+      ideasLabel: 'ideas',
+      videosLabel: 'videos',
+      sourcesLabel: 'sources',
+      eventsLabel: 'events',
+      deleteConfirmTitle: 'Delete category?',
+      deleteConfirmBody: 'This category will be permanently removed.',
+      deleteHasLinksWarning: 'Some records are currently linked to this category. Choose what to do with them before deleting:',
+      reassignLabel: 'Move linked records to',
+      clearAssignment: 'Leave unassigned (clear category)',
+      unassigned: 'Unassigned',
+      allCategories: 'All Categories',
+    },
     production: {
       pipelineFlow: 'Visual Production Pipeline',
       dragHint: 'Drag video cards across pipeline stages to update status.',
@@ -1447,9 +1582,9 @@ export const translations: Record<Language, Translations> = {
         analytics: 'Analytics',
       },
       briefSection: 'Video Brief & Core Thesis',
-      briefPlaceholder: 'Summarize what the viewer will learn, historical stakes, and narrative arc...',
-      storyAngle: 'Story Angle',
-      storyAnglePlaceholder: 'Unique documentary angle or forensic question driving this episode...',
+      briefPlaceholder: 'Summarize what the viewer will learn, key stakes, and narrative arc...',
+      storyAngle: 'Content Angle',
+      storyAnglePlaceholder: 'Unique angle or central question driving this video...',
       altTitlesSection: 'Three Alternative Titles (A/B Ideas)',
       altTitleLabel: 'Title Option',
       useAsPrimary: 'Set Primary',
@@ -1465,20 +1600,20 @@ export const translations: Record<Language, Translations> = {
       hookPlaceholder: 'Write the exact spoken hook that earns attention in the first 30 seconds...',
       spokenEstimate: 'Spoken estimate',
       secondsShort: 'sec',
-      scriptSection: 'Full Documentary Script',
-      timelineSection: 'Episode Historical Timeline',
-      addTimelineBeat: 'Add Date / Beat',
-      yearOrDate: 'Date / Era',
-      historicalEvent: 'Historical Event',
-      location: 'Location',
+      scriptSection: 'Full Video Script',
+      timelineSection: 'Video Outline & Key Beats',
+      addTimelineBeat: 'Add Key Beat',
+      yearOrDate: 'Date / Beat Label',
+      historicalEvent: 'Key Event / Section',
+      location: 'Context / Location',
       factCheckSection: 'Fact-Checking Notes',
       addFactCheck: 'Add Verification Note',
-      claimLabel: 'Historical Claim / Figure',
+      claimLabel: 'Claim / Statistic / Point',
       sourceRefLabel: 'Source Reference',
       factStatuses: {
         verified: 'Verified',
         needs_check: 'Needs Check',
-        disputed: 'Scholarly Debate',
+        disputed: 'Needs Debate / Context',
       },
       quickAddSource: 'Quick-Add Research Source with Link',
       sourceTitlePlaceholder: 'Source title...',
@@ -1502,8 +1637,8 @@ export const translations: Record<Language, Translations> = {
       addAudioUrl: 'Attach Audio URL',
       aiPromptManager: 'AI Image Generation Prompt Manager',
       addPrompt: 'New AI Image Prompt',
-      promptTitlePlaceholder: 'Prompt label (e.g. Babylon Ishtar Gate Dawn)...',
-      promptTextPlaceholder: 'Detailed historical prompt, lighting, lens, aspect ratio...',
+      promptTitlePlaceholder: 'Prompt label (e.g., Opening Scene Wide Shot)...',
+      promptTextPlaceholder: 'Detailed visual prompt, lighting, composition, lens, aspect ratio...',
       sendToScene: 'Create Scene from Prompt',
       scenePlannerSection: 'Visual Scene Planner',
       addScene: 'Add Scene',
@@ -1523,11 +1658,11 @@ export const translations: Record<Language, Translations> = {
       },
       importPromptFromManager: 'Insert from Prompt Manager',
       editingChecklistSection: 'Editing & Post-Production Checklist',
-      loadStandardChecklist: 'Load Documentary Checklist',
+      loadStandardChecklist: 'Load Standard Checklist',
       addChecklistItem: 'Add checklist step...',
       checklistCategories: {
         assembly: 'Rough Cut & Assembly',
-        motion_maps: 'Maps & Motion Graphics',
+        motion_maps: 'Visuals & Motion Graphics',
         audio_mix: 'Sound Design & Mix',
         color_grade: 'Color & Visual Polish',
         qa_export: 'QA & Export',
@@ -1568,10 +1703,10 @@ export const translations: Record<Language, Translations> = {
       analytics_review: 'Analytics Review',
     },
     formats: {
-      documentary: 'Documentary',
+      documentary: 'Deep Dive / Feature',
       essay: 'Video Essay',
       short: 'Short / Reel',
-      map_explainer: 'Map Explainer',
+      map_explainer: 'Visual Explainer',
     },
     eras: {
       antiquity: 'Ancient & Antiquity',
@@ -1596,8 +1731,8 @@ export const translations: Record<Language, Translations> = {
       primary: 'Primary Source',
       book: 'Book',
       paper: 'Article / Paper',
-      archive: 'Archive / Map',
-      documentary: 'Documentary',
+      archive: 'Report / Dataset',
+      documentary: 'Video / Reference',
     },
     verifications: {
       verified: 'Verified',
@@ -1637,7 +1772,7 @@ export const translations: Record<Language, Translations> = {
       research: 'Research',
       writing: 'Scriptwriting',
       audio: 'Audio & Voice',
-      visuals: 'Maps & Visuals',
+      visuals: 'Visuals & Graphics',
       editing: 'Video Editing',
       publishing: 'Publishing',
     },
@@ -1695,7 +1830,7 @@ export const translations: Record<Language, Translations> = {
     },
   },
   fa: {
-    appName: 'مرکز مدیریت کانال تاریخ',
+    appName: 'استودیو مدیریت کانال‌ها',
     localFirstBadge: 'ذخیره محلی IndexedDB',
     searchPlaceholder: 'جستجو در ویدیوها، ایده‌ها، منابع، پرامپت‌ها، رقبا...',
     searchShortcut: '⌘K',
@@ -1712,9 +1847,9 @@ export const translations: Record<Language, Translations> = {
       competitors: 'تحلیل رقبا',
       analytics: 'آمار و تحلیل',
       tasks: 'وظایف',
-      timeline: 'گاه‌شمار تاریخی',
+      timeline: 'رویدادها و نقاط عطف',
       notes: 'ویکی کانال',
-      templates: 'الگوهای صفحه',
+      templates: 'الگوها و پرامپت‌ها',
       settings: 'تنظیمات و پشتیبان‌گیری',
     },
     sidebar: {
@@ -1800,7 +1935,7 @@ export const translations: Record<Language, Translations> = {
     },
     ideas: {
       title: 'ایده‌های محتوا',
-      subtitle: 'ثبت و ارزیابی ایده‌های تاریخی بر اساس تمدن، دوره تاریخی، زاویه داستان، تقاضا، رقابت و اولویت.',
+      subtitle: 'ثبت و ارزیابی ایده‌های ویدیو بر اساس موضوع، دسته‌بندی، زاویه محتوا، تقاضا، رقابت و اولویت.',
       newIdea: 'ایده جدید',
       views: {
         table: 'جدول',
@@ -1808,9 +1943,9 @@ export const translations: Record<Language, Translations> = {
       },
       fields: {
         title: 'عنوان ایده',
-        civilization: 'تمدن / منطقه',
-        period: 'دوره تاریخی',
-        storyAngle: 'زاویه روایت / قلاب',
+        civilization: 'زیرموضوع / سری',
+        period: 'دسته‌بندی',
+        storyAngle: 'زاویه محتوا / قلاب',
         demand: 'تقاضا',
         competition: 'رقابت',
         priority: 'اولویت',
@@ -1834,9 +1969,9 @@ export const translations: Record<Language, Translations> = {
       fields: {
         title: 'عنوان ویدیو',
         series: 'مجموعه / پلی‌لیست',
-        civilization: 'تمدن / منطقه',
+        civilization: 'زیرموضوع / محدوده',
         topic: 'موضوع ویدیو',
-        era: 'دوره تاریخی',
+        era: 'دسته‌بندی',
         stage: 'مرحله تولید',
         format: 'قالب ویدیو',
         targetDate: 'تاریخ انتشار',
@@ -1863,11 +1998,11 @@ export const translations: Record<Language, Translations> = {
       },
       covers: {
         none: 'بدون کاور',
-        relief: 'نقش‌برجسته باستانی',
-        atlas: 'نقشه قدیمی',
-        library: 'کتابخانه آرشیوی',
+        relief: 'سرمقاله‌ای گرم',
+        atlas: 'افق آبی',
+        library: 'استودیو تیره',
         slate: 'تیره مینیمال',
-        parchment: 'پوست‌نوشته گرم',
+        parchment: 'خنثی گرم',
       },
       attachSource: 'اتصال منبع از کتابخانه...',
       detachSource: 'قطع اتصال',
@@ -1893,7 +2028,7 @@ export const translations: Record<Language, Translations> = {
     },
     sources: {
       title: 'کتابخانه پژوهش',
-      subtitle: 'ثبت کتاب‌ها، مقالات، منابع دست‌اول تاریخی، لینک‌ها، یادداشت‌ها و امتیاز اعتبار علمی.',
+      subtitle: 'ثبت کتاب‌ها، مقالات، منابع مرجع، لینک‌ها، یادداشت‌ها و امتیاز اعتبار.',
       newSource: 'افزودن منبع',
       views: {
         table: 'جدول',
@@ -1901,14 +2036,14 @@ export const translations: Record<Language, Translations> = {
       },
       fields: {
         title: 'عنوان منبع',
-        author: 'نویسنده / مورخ',
+        author: 'نویسنده / ناشر',
         type: 'نوع منبع',
-        era: 'دوره تاریخی',
-        region: 'منطقه / تمدن',
-        yearPeriod: 'دوره نگارش / تاریخ',
+        era: 'دسته‌بندی',
+        region: 'زیرموضوع / دامنه',
+        yearPeriod: 'تاریخ انتشار / سال',
         verification: 'راستی‌آزمایی',
         reliability: 'امتیاز اعتبار',
-        url: 'لینک منبع / آرشیو',
+        url: 'لینک منبع / مرجع',
         citation: 'ارجاع استاندارد',
         keyQuotes: 'نقل‌قول‌های کلیدی',
         notes: 'یادداشت‌های پژوهشی',
@@ -1935,7 +2070,7 @@ export const translations: Record<Language, Translations> = {
     },
     competitors: {
       title: 'تحلیل رقبا',
-      subtitle: 'بررسی کانال‌های تاریخی رقیب، ویدیوهای موفق، بازدیدها، موضوعات پربازده و نرخ انتشار.',
+      subtitle: 'بررسی کانال‌های رقیب، ویدیوهای موفق، بازدیدها، موضوعات پربازده و نرخ انتشار.',
       newChannel: 'افزودن کانال',
       newVideo: 'ثبت ویدیوی رقیب',
       tabs: {
@@ -1983,7 +2118,7 @@ export const translations: Record<Language, Translations> = {
         watchHours: 'ساعت تماشا',
         subscriberGrowth: 'رشد مشترکین',
         revenue: 'درآمد تخمینی',
-        byCivilization: 'عملکرد بر اساس تمدن',
+        byCivilization: 'عملکرد بر اساس دسته‌بندی',
         byTopic: 'عملکرد بر اساس موضوع ویدیو',
         metricLabel: 'شاخص',
         noData: 'برای نمایش نمودار از داده‌های واقعی، اسنپ‌شات ثبت کنید.',
@@ -2025,21 +2160,21 @@ export const translations: Record<Language, Translations> = {
       emptyState: 'هنوز گزارش آماری ثبت نشده است.',
     },
     timeline: {
-      title: 'گاه‌شمار تاریخی',
-      subtitle: 'مرجع زمانی رویدادها، سلسله‌ها و نقاط عطف تاریخی متصل به خط تولید ویدیوهای شما.',
+      title: 'رویدادها و نقاط عطف',
+      subtitle: 'مرجع زمانی رویدادها، انتشارها و نقاط عطف کلیدی متصل به خط تولید ویدیوهای شما.',
       newEvent: 'افزودن رویداد',
       views: {
         chronological: 'ترتیب زمانی',
         table: 'جدول',
       },
       fields: {
-        yearSort: 'سال عددی (مرتب‌سازی)',
-        yearSortHelp: 'برای پیش از میلاد عدد منفی وارد کنید (مثلاً 330- برای ۳۳۰ پیش از میلاد).',
-        yearLabel: 'برچسب تاریخ / سال',
-        title: 'رویداد تاریخی',
-        era: 'دوره',
-        region: 'منطقه',
-        significance: 'اهمیت تاریخی',
+        yearSort: 'ترتیب / سال عددی',
+        yearSortHelp: 'برای مرتب‌سازی از عدد یا سال استفاده کنید (مثلاً 2026 یا اعداد منفی برای تاریخ‌های قبل).',
+        yearLabel: 'برچسب تاریخ / زمان',
+        title: 'عنوان رویداد / نقطه عطف',
+        era: 'دسته‌بندی',
+        region: 'محدوده / دامنه',
+        significance: 'اهمیت و نتیجه کلیدی',
         linkedEpisodes: 'ویدیوهای مرتبط',
       },
       spinEpisode: 'ساخت ویدیو در خط تولید',
@@ -2049,7 +2184,7 @@ export const translations: Record<Language, Translations> = {
     tasks: {
       title: 'وظایف',
       subtitle: 'مدیریت وظایف تولید با اولویت، سررسید، دپارتمان و اتصال مستقیم به ویدیوها.',
-      quickAddPlaceholder: 'افزودن وظیفه جدید (مثلاً: بررسی ترجمه منبع، رندر نقشه)...',
+      quickAddPlaceholder: 'افزودن وظیفه جدید (مثلاً: بررسی داده‌ها، طراحی گرافیک)...',
       addTask: 'افزودن',
       fields: {
         title: 'عنوان وظیفه',
@@ -2080,7 +2215,7 @@ export const translations: Record<Language, Translations> = {
       openLink: 'باز کردن',
       imageUrl: 'آدرس اینترنتی تصویر...',
       uploadImage: 'آپلود تصویر',
-      imageCaption: 'توضیح تصویر یا منبع آرشیو...',
+      imageCaption: 'توضیح تصویر یا منبع...',
       addRow: 'سطر جدید',
       addCol: 'ستون جدید',
       removeRow: 'حذف سطر',
@@ -2089,8 +2224,8 @@ export const translations: Record<Language, Translations> = {
         paragraph: 'متن',
         bullet_list: 'فهرست نقطه‌ای',
         numbered_list: 'فهرست شماره‌دار',
-        quote: 'نقل‌قول سند',
-        callout: 'یادداشت راستی‌آزمایی',
+        quote: 'نقل‌قول مرجع',
+        callout: 'یادداشت بررسی',
         checklist: 'چک‌لیست',
         timestamp: 'فصل / زمان‌بندی',
         link: 'لینک',
@@ -2100,11 +2235,11 @@ export const translations: Record<Language, Translations> = {
       },
       placeholders: {
         heading: 'عنوان بخش...',
-        paragraph: 'متن روایت، زمینه تاریخی یا یادداشت‌های تولید را بنویسید...',
+        paragraph: 'متن روایت، توضیحات یا یادداشت‌های تولید را بنویسید...',
         listItem: 'متن مورد فهرست...',
-        quote: 'متن سند دست‌اول و نام منبع را وارد کنید...',
-        callout: 'نکته راستی‌آزمایی، تذکر آرشیوی یا راهنمای تصویر...',
-        checklist: 'مورد فیلم‌برداری یا بررسی...',
+        quote: 'متن نقل‌قول و نام منبع را وارد کنید...',
+        callout: 'نکته راستی‌آزمایی، تذکر یا راهنمای تصویر...',
+        checklist: 'مورد تصویربرداری یا بررسی...',
         timestamp: 'عنوان فصل یا نشانه صحنه...',
         timecode: '00:00',
       },
@@ -2179,8 +2314,8 @@ export const translations: Record<Language, Translations> = {
       restoredToast: 'از بایگانی بازگردانی شد.',
     },
     templates: {
-      title: 'الگوهای صفحه',
-      subtitle: 'الگوهای قابل استفاده مجدد برای مستندهای تاریخی، تحلیل نقشه، بررسی اسناد و صفحات ویکی.',
+      title: 'الگوها و پرامپت‌ها',
+      subtitle: 'الگوهای قابل استفاده مجدد برای فیلم‌نامه، پژوهش، صفحات ویکی و پرامپت‌های پویا برای هر موضوعی.',
       newTemplate: 'الگوی جدید',
       useTemplate: 'ساخت با الگو',
       applyTemplate: 'درج بلوک‌های الگو',
@@ -2193,6 +2328,32 @@ export const translations: Record<Language, Translations> = {
         ideas: 'ایده‌های محتوا',
         notes: 'ویکی کانال',
         custom: 'پایگاه‌های سفارشی',
+      },
+    },
+    promptTemplates: {
+      tabPageTemplates: 'الگوهای صفحه',
+      tabPromptTemplates: 'الگوهای پرامپت',
+      newPromptTemplate: 'الگوی پرامپت جدید',
+      name: 'نام الگو',
+      description: 'توضیحات',
+      category: 'نوع پرامپت',
+      scope: 'محدوده دسترسی',
+      scopeChannel: 'کانال فعال',
+      scopeGeneral: 'عمومی (همه کانال‌ها)',
+      contentLabel: 'متن پرامپت (با پشتیبانی از {{متغیرها}})',
+      variablesLabel: 'درج متغیر پویا',
+      previewLabel: 'پیش‌نمایش زنده',
+      emptyState: 'هنوز الگوی پرامپتی ثبت نشده است. پرامپت‌های قابل استفاده مجدد برای هر موضوعی بسازید.',
+      insertTemplate: 'درج از الگوی پرامپت',
+      duplicatePrompt: 'تکثیر پرامپت',
+      categories: {
+        script: 'فیلم‌نامه',
+        thumbnail: 'تامنیل',
+        visual: 'تصویر / صحنه',
+        seo: 'سئو و متادیتا',
+        research: 'پژوهش',
+        idea: 'ایده‌پردازی',
+        custom: 'سفارشی',
       },
     },
     settings: {
@@ -2275,7 +2436,7 @@ export const translations: Record<Language, Translations> = {
         description: 'توضیحات کانال',
         language: 'زبان و جهت کانال',
         country: 'کشور / مخاطب هدف',
-        niche: 'حوزه تخصصی تاریخ',
+        niche: 'حوزه / موضوع کانال',
         url: 'آدرس کانال یوتیوب',
         timezone: 'منطقه زمانی',
         currency: 'واحد پول درآمد',
@@ -2284,6 +2445,9 @@ export const translations: Record<Language, Translations> = {
         publishTime: 'ساعت پیش‌فرض انتشار',
         scheduleNotes: 'یادداشت برنامه انتشار',
         contentStrategy: 'استراتژی محتوا و خط تحریریه',
+        targetAudience: 'مخاطب هدف',
+        contentStyle: 'سبک محتوا',
+        toneOfVoice: 'لحن بیان',
       },
       scheduleSection: 'برنامه زمان‌بندی انتشار و استراتژی',
       days: {
@@ -2324,6 +2488,48 @@ export const translations: Record<Language, Translations> = {
         avgCtr: 'میانگین CTR',
       },
     },
+    categories: {
+      label: 'دسته‌بندی',
+      sectionSubtitle: 'دسته‌بندی‌های اختصاصی هر کانال یا دسته‌بندی‌های عمومی قابل استفاده در همه کانال‌ها را ایجاد، ویرایش و مدیریت کنید.',
+      selectPlaceholder: 'انتخاب دسته‌بندی...',
+      searchPlaceholder: 'جستجو در دسته‌بندی‌ها...',
+      channelSection: 'دسته‌بندی‌های اختصاصی این کانال',
+      channelSectionDesc: 'دسته‌بندی‌هایی که اینجا می‌سازید فقط در همین کانال نمایش داده می‌شوند و در کانال‌های دیگر دیده نمی‌شوند.',
+      generalSection: 'دسته‌بندی‌های عمومی (مشترک در همه کانال‌ها)',
+      generalSectionDesc: 'این دسته‌بندی‌ها در تمام کانال‌ها در کنار دسته‌بندی‌های اختصاصی همان کانال قابل انتخاب هستند.',
+      generalBadge: 'عمومی',
+      channelBadge: 'اختصاصی',
+      addCategory: 'افزودن دسته‌بندی',
+      addGeneralCategory: 'افزودن دسته‌بندی عمومی',
+      editCategory: 'ویرایش دسته‌بندی',
+      manageCategories: 'مدیریت دسته‌بندی‌ها',
+      deleteCategory: 'حذف دسته‌بندی',
+      newCategoryShort: 'افزودن دسته‌بندی جدید...',
+      noCategories: 'هنوز دسته‌بندی اختصاصی برای این کانال ثبت نشده است.',
+      noGeneralCategories: 'هنوز دسته‌بندی عمومی تعریف نشده است.',
+      nameLabel: 'نام دسته‌بندی',
+      namePlaceholder: 'مثلاً: آموزش، اخبار، بررسی تخصصی، تحلیل...',
+      descriptionLabel: 'توضیحات (اختیاری)',
+      descriptionPlaceholder: 'توضیح کوتاه درباره محتوای این دسته‌بندی',
+      colorLabel: 'رنگ',
+      iconLabel: 'آیکون',
+      duplicateError: 'دسته‌بندی دیگری با همین نام در این بخش وجود دارد.',
+      createdToast: 'دسته‌بندی جدید ایجاد شد.',
+      updatedToast: 'دسته‌بندی به‌روزرسانی شد.',
+      deletedToast: 'دسته‌بندی حذف شد.',
+      usageCount: 'مورد',
+      ideasLabel: 'ایده',
+      videosLabel: 'ویدیو',
+      sourcesLabel: 'منبع',
+      eventsLabel: 'رویداد',
+      deleteConfirmTitle: 'حذف دسته‌بندی؟',
+      deleteConfirmBody: 'این دسته‌بندی برای همیشه حذف خواهد شد.',
+      deleteHasLinksWarning: 'برخی ایده‌ها یا ویدیوها به این دسته‌بندی متصل هستند. پیش از حذف، تکلیف آن‌ها را مشخص کنید:',
+      reassignLabel: 'انتقال موارد مرتبط به',
+      clearAssignment: 'حذف ارتباط (بدون دسته‌بندی)',
+      unassigned: 'بدون دسته‌بندی',
+      allCategories: 'همه دسته‌بندی‌ها',
+    },
     production: {
       pipelineFlow: 'خط تولید بصری ویدیو',
       dragHint: 'کارت‌های ویدیو را بین مراحل تولید بکشید و رها کنید.',
@@ -2338,9 +2544,9 @@ export const translations: Record<Language, Translations> = {
         analytics: 'آمار انتشار',
       },
       briefSection: 'خلاصه ویدیو و ایده محوری',
-      briefPlaceholder: 'مخاطب چه چیزی یاد می‌گیرد، اهمیت تاریخی موضوع و قوس داستانی...',
-      storyAngle: 'زاویه روایت داستان',
-      storyAnglePlaceholder: 'پرسش اصلی یا زاویه مستندسازی متفاوت این قسمت...',
+      briefPlaceholder: 'مخاطب چه چیزی یاد می‌گیرد، اهمیت موضوع و ساختار کلی ویدیو...',
+      storyAngle: 'زاویه محتوا',
+      storyAnglePlaceholder: 'پرسش اصلی یا زاویه متفاوت این ویدیو...',
       altTitlesSection: 'سه عنوان جایگزین (تست A/B)',
       altTitleLabel: 'گزینه عنوان',
       useAsPrimary: 'انتخاب به عنوان عنوان اصلی',
@@ -2356,20 +2562,20 @@ export const translations: Record<Language, Translations> = {
       hookPlaceholder: 'متن دقیق شروع ویدیو که در ۳۰ ثانیه اول مخاطب را نگه می‌دارد...',
       spokenEstimate: 'زمان تقریبی خوانش',
       secondsShort: 'ثانیه',
-      scriptSection: 'متن کامل فیلم‌نامه مستند',
-      timelineSection: 'گاه‌شمار تاریخی این ویدیو',
-      addTimelineBeat: 'افزودن رخداد / تاریخ',
-      yearOrDate: 'سال / دوره',
-      historicalEvent: 'رویداد تاریخی',
-      location: 'مکان',
-      factCheckSection: 'یادداشت‌های راستی‌آزمایی و تدقیق تاریخی',
+      scriptSection: 'متن کامل فیلم‌نامه ویدیو',
+      timelineSection: 'ساختار و بخش‌های کلیدی ویدیو',
+      addTimelineBeat: 'افزودن نقطه / بخش کلیدی',
+      yearOrDate: 'زمان / برچسب',
+      historicalEvent: 'رویداد / نکته کلیدی',
+      location: 'محدوده / زمینه',
+      factCheckSection: 'یادداشت‌های راستی‌آزمایی و بررسی دقت',
       addFactCheck: 'افزودن مورد بررسی',
-      claimLabel: 'ادعا / رقم / نقل‌قول تاریخی',
+      claimLabel: 'ادعا / آمار / نکته کلیدی',
       sourceRefLabel: 'ارجاع به منبع',
       factStatuses: {
         verified: 'تاییدشده',
         needs_check: 'نیازمند بررسی',
-        disputed: 'اختلاف‌نظر پژوهشی',
+        disputed: 'نیازمند توضیح / اختلاف‌نظر',
       },
       quickAddSource: 'افزودن سریع منبع پژوهشی با لینک',
       sourceTitlePlaceholder: 'عنوان منبع...',
@@ -2393,8 +2599,8 @@ export const translations: Record<Language, Translations> = {
       addAudioUrl: 'افزودن لینک صوتی',
       aiPromptManager: 'مدیریت پرامپت‌های تولید تصویر با هوش مصنوعی',
       addPrompt: 'پرامپت تصویر جدید',
-      promptTitlePlaceholder: 'عنوان پرامپت (مثلاً دروازه ایشتار بابل در سپیده‌دم)...',
-      promptTextPlaceholder: 'توضیحات دقیق تاریخی، نورپردازی، لنز و نسبت تصویر...',
+      promptTitlePlaceholder: 'عنوان پرامپت (مثلاً نمای باز صحنه آغازین)...',
+      promptTextPlaceholder: 'توضیحات دقیق تصویر، نورپردازی، ترکیب‌بندی، لنز و نسبت تصویر...',
       sendToScene: 'ساخت صحنه از این پرامپت',
       scenePlannerSection: 'برنامه‌ریز بصری صحنه‌ها',
       addScene: 'افزودن صحنه',
@@ -2414,11 +2620,11 @@ export const translations: Record<Language, Translations> = {
       },
       importPromptFromManager: 'درج از مدیر پرامپت‌ها',
       editingChecklistSection: 'چک‌لیست تدوین و پس‌تولید',
-      loadStandardChecklist: 'بارگذاری چک‌لیست استاندارد مستند',
+      loadStandardChecklist: 'بارگذاری چک‌لیست استاندارد',
       addChecklistItem: 'افزودن مورد تدوین...',
       checklistCategories: {
         assembly: 'مونتاژ اولیه و ساختار',
-        motion_maps: 'نقشه و موشن‌گرافیک',
+        motion_maps: 'تصویرسازی و موشن‌گرافیک',
         audio_mix: 'صداگذاری و میکس نهایی',
         color_grade: 'اصلاح رنگ و جلوه بصری',
         qa_export: 'بازبینی کیفیت و خروجی',
@@ -2459,10 +2665,10 @@ export const translations: Record<Language, Translations> = {
       analytics_review: 'تحلیل عملکرد',
     },
     formats: {
-      documentary: 'مستند بلند',
+      documentary: 'ویدیوی عمیق / ویژه',
       essay: 'مقاله ویدیویی',
       short: 'ویدیوی کوتاه',
-      map_explainer: 'تحلیل نقشه',
+      map_explainer: 'توضیح بصری',
     },
     eras: {
       antiquity: 'باستان و عهد قدیم',
@@ -2484,11 +2690,11 @@ export const translations: Record<Language, Translations> = {
       archived: 'بایگانی',
     },
     sourceTypes: {
-      primary: 'سند دست‌اول',
+      primary: 'منبع دست‌اول',
       book: 'کتاب',
       paper: 'مقاله علمی',
-      archive: 'آرشیو / نقشه',
-      documentary: 'مستند مرجع',
+      archive: 'گزارش / مجموعه داده',
+      documentary: 'ویدیو / مرجع',
     },
     verifications: {
       verified: 'تاییدشده',
@@ -2528,7 +2734,7 @@ export const translations: Record<Language, Translations> = {
       research: 'پژوهش',
       writing: 'نگارش',
       audio: 'صدا و روایت',
-      visuals: 'نقشه و گرافیک',
+      visuals: 'تصویرسازی و گرافیک',
       editing: 'تدوین',
       publishing: 'انتشار',
     },

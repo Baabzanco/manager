@@ -35,8 +35,32 @@ export interface Channel {
   currency: ChannelCurrency;
   publishingSchedule: PublishingSchedule;
   contentStrategy: string;
+  targetAudience?: string;
+  contentStyle?: string;
+  toneOfVoice?: string;
   pinned?: boolean;
   archived?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type PromptTemplateScope = 'channel' | 'general';
+export type PromptTemplateCategory =
+  | 'script'
+  | 'thumbnail'
+  | 'visual'
+  | 'seo'
+  | 'research'
+  | 'idea'
+  | 'custom';
+
+export interface PromptTemplate {
+  id: string;
+  channelId?: string | null; // null or undefined => General (only when user explicitly chooses)
+  name: string;
+  description?: string;
+  category?: PromptTemplateCategory;
+  template: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -82,12 +106,14 @@ export type ProductionStage =
 
 export type VideoFormat = 'documentary' | 'essay' | 'short' | 'map_explainer';
 
-export type HistoricalEra =
+export type LegacyHistoricalEra =
   | 'antiquity'
   | 'classical'
   | 'medieval'
   | 'early_modern'
   | 'modern';
+
+export type HistoricalEra = string;
 
 export type CoverId = 'none' | 'relief' | 'atlas' | 'library' | 'slate' | 'parchment';
 
@@ -574,11 +600,13 @@ export interface WorkspaceSettings {
 export interface WorkspaceExportBundle {
   schemaVersion: number;
   exportedAt: string;
-  app: 'History Creator HQ';
+  app: 'Creator Studio HQ' | 'History Creator HQ';
   scope?: 'workspace' | 'channel';
   sourceChannelId?: string;
   data: {
     channels?: Channel[];
+    categories?: WorkspaceCategory[];
+    promptTemplates?: PromptTemplate[];
     ideas?: ContentIdea[];
     episodes: Episode[];
     sources: ResearchSource[];

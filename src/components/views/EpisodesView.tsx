@@ -25,6 +25,7 @@ import type {
   SavedDatabaseView,
   ViewFilterRule,
   ViewSortRule,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { COVER_ASSETS, createId, PRODUCTION_STAGES } from '../../db/database';
@@ -41,9 +42,11 @@ import { DatabaseToolbar, type DatabaseFieldOption } from '../database/DatabaseT
 import { PropertyDisplay } from '../database/PropertyControls';
 import { PropertyManagerModal } from '../database/PropertyManagerModal';
 import { ContextMenu, type ContextMenuItem } from '../common/ContextMenu';
+import { resolveCategoryById, resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface EpisodesViewProps {
   episodes: Episode[];
+  categories: WorkspaceCategory[];
   customProperties: CustomPropertyDef[];
   allCustomDatabases: CustomDatabase[];
   savedViews: SavedDatabaseView[];
@@ -67,6 +70,7 @@ const STAGES: ProductionStage[] = PRODUCTION_STAGES;
 
 export const EpisodesView: React.FC<EpisodesViewProps> = ({
   episodes,
+  categories,
   customProperties,
   allCustomDatabases,
   savedViews,
@@ -172,11 +176,11 @@ export const EpisodesView: React.FC<EpisodesViewProps> = ({
         (key, raw) => {
           if (key === 'stage') return t.stages[raw as ProductionStage] ?? raw;
           if (key === 'format') return t.formats[raw as keyof typeof t.formats] ?? raw;
-          if (key === 'era') return t.eras[raw as keyof typeof t.eras] ?? raw;
+          if (key === 'era') return resolveCategoryLabel(raw, categories, t.eras, t.common.none);
           return raw;
         }
       ) as Array<{ key: string; label: string; items: Episode[] }>,
-    [filtered, groupBy, customProperties, dataset, t]
+    [filtered, groupBy, customProperties, dataset, categories, t]
   );
 
   const handleStageChange = (ep: Episode, nextStage: ProductionStage) => {
@@ -287,7 +291,7 @@ export const EpisodesView: React.FC<EpisodesViewProps> = ({
         ep.series,
         t.stages[ep.stage],
         t.formats[ep.format],
-        t.eras[ep.era],
+        resolveCategoryLabel(ep.era, categories, t.eras, ''),
         ep.targetDate,
         ep.durationMinutes,
         ...customProperties.map((p) =>
@@ -389,7 +393,20 @@ export const EpisodesView: React.FC<EpisodesViewProps> = ({
               {t.formats[ep.format]}
             </td>
             <td className="py-2.5 px-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-              {t.eras[ep.era]}
+              {(() => {
+                const cat = resolveCategoryById(ep.era, categories, t.eras);
+                if (!cat) return '—';
+                return (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: cat.color ?? '#64748b' }}
+                    />
+                    {cat.icon && <span>{cat.icon}</span>}
+                    <span>{cat.name}</span>
+                  </span>
+                );
+              })()}
             </td>
             <td className="py-2.5 px-3 text-xs text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
               {ep.series || '—'}
@@ -732,7 +749,7 @@ export const EpisodesView: React.FC<EpisodesViewProps> = ({
                             <div className="mt-2 text-xs text-neutral-500 dark:text-neutral-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span>{t.formats[ep.format]}</span>
                               <span aria-hidden="true">·</span>
-                              <span>{t.eras[ep.era]}</span>
+                              <span>{resolveCategoryLabel(ep.era, categories, t.eras, '—')}</span>
                               {sceneCount > 0 && (
                                 <>
                                   <span aria-hidden="true">·</span>

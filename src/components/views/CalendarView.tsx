@@ -12,12 +12,15 @@ import type {
   Episode,
   Language,
   ProductionStage,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { PRODUCTION_STAGES } from '../../db/database';
+import { resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface CalendarViewProps {
   episodes: Episode[];
+  categories: WorkspaceCategory[];
   language: Language;
   t: Translations;
   onOpenEpisode: (id: string) => void;
@@ -29,6 +32,7 @@ const STAGES: ProductionStage[] = PRODUCTION_STAGES;
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   episodes,
+  categories,
   language,
   t,
   onOpenEpisode,
@@ -372,7 +376,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {ep.title || t.common.untitled}
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {t.formats[ep.format]} · {t.eras[ep.era]}
+                      {t.formats[ep.format]} · {resolveCategoryLabel(ep.era, categories, t.eras, '—')}
                       {ep.series ? ` · ${ep.series}` : ''}
                     </div>
                   </div>

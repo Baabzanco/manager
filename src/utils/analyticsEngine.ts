@@ -264,7 +264,7 @@ export function buildCategoryBreakdown(
   representativeSnapshots: AnalyticsSnapshot[],
   episodes: Episode[],
   dimension: 'civilization' | 'topic',
-  eraLabels: Record<HistoricalEra, string>,
+  eraLabels: Record<string, string>,
   unassignedLabel: string
 ): CategoryBreakdownItem[] {
   const buckets = new Map<
@@ -287,7 +287,7 @@ export function buildCategoryBreakdown(
     const ep = episodes.find((e) => e.id === snap.episodeId);
     const category =
       dimension === 'civilization'
-        ? ep?.civilization?.trim() || (ep ? eraLabels[ep.era] : '') || unassignedLabel
+        ? ep?.civilization?.trim() || (ep && ep.era ? eraLabels[ep.era] || ep.era : '') || unassignedLabel
         : ep?.topic?.trim() || ep?.series?.trim() || unassignedLabel;
 
     const current = buckets.get(category) ?? {

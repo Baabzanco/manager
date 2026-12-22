@@ -14,6 +14,7 @@ import type {
   ChannelCurrency,
   Episode,
   SnapshotWindow,
+  WorkspaceCategory,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { createId } from '../../db/database';
@@ -36,6 +37,7 @@ import {
 interface AnalyticsViewProps {
   snapshots: AnalyticsSnapshot[];
   episodes: Episode[];
+  categories: WorkspaceCategory[];
   currency?: ChannelCurrency;
   t: Translations;
   onSaveSnapshot: (snap: AnalyticsSnapshot) => void;
@@ -49,6 +51,7 @@ const WINDOWS: SnapshotWindow[] = ['24h', '7d', '28d'];
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   snapshots,
   episodes,
+  categories,
   currency = 'USD',
   t,
   onSaveSnapshot,
@@ -98,16 +101,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [filteredSnapshots, episodes, t.common.untitled]
   );
 
+  const categoryLabels = useMemo(() => {
+    const map: Record<string, string> = { ...t.eras };
+    for (const c of categories) {
+      map[c.id] = c.name;
+    }
+    return map;
+  }, [categories, t.eras]);
+
   const civilizationBreakdown = useMemo(
     () =>
       buildCategoryBreakdown(
         representativeSnapshots,
         episodes,
         'civilization',
-        t.eras,
+        categoryLabels,
         t.common.none
       ),
-    [representativeSnapshots, episodes, t.eras, t.common.none]
+    [representativeSnapshots, episodes, categoryLabels, t.common.none]
   );
 
   const topicBreakdown = useMemo(
@@ -116,10 +127,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         representativeSnapshots,
         episodes,
         'topic',
-        t.eras,
+        categoryLabels,
         t.common.none
       ),
-    [representativeSnapshots, episodes, t.eras, t.common.none]
+    [representativeSnapshots, episodes, categoryLabels, t.common.none]
   );
 
   // Build 24h / 7d / 28d progression per video

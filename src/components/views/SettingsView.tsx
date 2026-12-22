@@ -11,6 +11,9 @@ import {
   SlidersHorizontal,
   Plus,
   Edit3,
+  Globe,
+  Folder,
+  Pencil,
 } from 'lucide-react';
 import type {
   AnalyticsSnapshot,
@@ -27,6 +30,7 @@ import type {
   ResearchSource,
   ThemeMode,
   TimelineEvent,
+  WorkspaceCategory,
   WorkspaceExportBundle,
   WorkspaceSettings,
 } from '../../types/workspace';
@@ -48,10 +52,23 @@ import {
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PropertyManagerModal } from '../database/PropertyManagerModal';
 import { ChannelAvatar } from '../channels/ChannelAvatar';
+import {
+  CategoryEditorModal,
+  type CategoryUsageStats,
+} from '../categories/CategoryModal';
+import {
+  getGeneralCategories,
+  resolveCategoryLabel,
+} from '../../utils/categoryHelpers';
 
 interface SettingsViewProps {
   settings: WorkspaceSettings;
   activeChannel: Channel | null;
+  activeChannelId: string;
+  categories: WorkspaceCategory[];
+  channelCategories: WorkspaceCategory[];
+  allCategories: WorkspaceCategory[];
+  usageByCategoryId: Record<string, CategoryUsageStats>;
   ideas: ContentIdea[];
   episodes: Episode[];
   sources: ResearchSource[];
@@ -65,6 +82,8 @@ interface SettingsViewProps {
   t: Translations;
   onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
   onSaveChannel: (channel: Channel) => void;
+  onSaveCategory: (cat: WorkspaceCategory, isNew: boolean) => Promise<void> | void;
+  onDeleteCategory: (id: string, reassignToId: string) => Promise<void> | void;
   onOpenEditChannel: (channel: Channel) => void;
   onOpenNewChannel: () => void;
   onSwitchChannel: (channelId: string) => void;
@@ -89,6 +108,11 @@ const TIMEZONES = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   activeChannel,
+  activeChannelId,
+  categories,
+  channelCategories,
+  allCategories,
+  usageByCategoryId,
   ideas,
   episodes,
   sources,
@@ -102,6 +126,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   t,
   onUpdateSettings,
   onSaveChannel,
+  onSaveCategory,
+  onDeleteCategory,
   onOpenEditChannel,
   onOpenNewChannel,
   onSwitchChannel,
@@ -121,6 +147,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'resetWorkspace' | 'clearWorkspace' | 'resetChannel' | 'clearChannel' | null
   >(null);
   const [propManagerOpen, setPropManagerOpen] = useState(false);
+
+  const [catEditor, setCatEditor] = useState<{
+    open: boolean;
+    editing: WorkspaceCategory | null;
+    scopeChannelId: string | null;
+  }>({ open: false, editing: null, scopeChannelId: activeChannelId || null });
+  const [deleteCatTarget, setDeleteCatTarget] = useState<WorkspaceCategory | null>(null);
+  const [reassignCatToId, setReassignCatToId] = useState('');
+
+  const generalCategories = getGeneralCategories(allCategories);
 
   const patchActiveChannel = (patch: Partial<Channel>) => {
     if (!activeChannel) return;
@@ -208,7 +244,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             i.id,
             i.title,
             i.civilization,
-            t.eras[i.historicalPeriod],
+            resolveCategoryLabel(i.historicalPeriod, categories, t.eras, ''),
             i.storyAngle,
             t.demandLevels[i.demand],
             t.demandLevels[i.competition],
@@ -241,7 +277,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ep.series,
             t.stages[ep.stage],
             t.formats[ep.format],
-            t.eras[ep.era],
+            resolveCategoryLabel(ep.era, categories, t.eras, ''),
             ep.targetDate,
             ep.durationMinutes,
           ])
@@ -269,7 +305,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             s.title,
             s.author,
             t.sourceTypes[s.sourceType],
-            t.eras[s.era],
+            resolveCategoryLabel(s.era, categories, t.eras, ''),
             `${s.reliabilityRating ?? 3}/5`,
             s.citation,
           ])
@@ -405,7 +441,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ],
           [...timelineEvents]
             .sort((a, b) => a.yearSort - b.yearSort)
-            .map((e) => [e.id, e.yearSort, e.yearLabel, e.title, t.eras[e.era], e.region])
+            .map((e) => [
+              e.id,
+              e.yearSort,
+              e.yearLabel,
+              e.title,
+              resolveCategoryLabel(e.era, categories, t.eras, ''),
+              e.region,
+            ])
         );
         onToast(t.settings.exportSuccess);
       },
@@ -658,6 +701,283 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Channel-Specific & General Categories Management */}
+      <section className="p-5 rounded-xl border border-neutral-200 dark:border-[#2e2e2e] bg-white dark:bg-[#1e1e1e] space-y-5">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+            {t.categories.manageCategories}
+          </h2>
+          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+            {t.categories.sectionSubtitle}
+          </p>
+        </div>
+
+        {/* Active Channel Categories */}
+        {activeChannel && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-1.5">
+                <Folder className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                <span>{t.categories.channelSection}</span>
+                <span className="font-mono-tabular text-neutral-400">
+                  ({channelCategories.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setCatEditor({
+                    open: true,
+                    editing: null,
+                    scopeChannelId: activeChannelId,
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 text-[11px] font-medium hover:opacity-90"
+              >
+                <Plus className="w-3 h-3" />
+                <span>{t.categories.addCategory}</span>
+              </button>
+            </div>
+
+            {channelCategories.length === 0 ? (
+              <div className="py-4 text-center text-xs text-neutral-500 border border-dashed border-neutral-200 dark:border-neutral-700 rounded-lg">
+                {t.categories.noCategories}
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-200/70 dark:divide-[#2a2a2a] border border-neutral-200 dark:border-[#2e2e2e] rounded-lg">
+                {channelCategories.map((cat) => {
+                  const usage = usageByCategoryId[cat.id] ?? {
+                    ideas: 0,
+                    videos: 0,
+                    sources: 0,
+                    events: 0,
+                    total: 0,
+                  };
+                  return (
+                    <div
+                      key={cat.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: cat.color ?? '#64748b' }}
+                        />
+                        <span className="text-sm shrink-0">{cat.icon || '📁'}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                            {cat.name}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                            {cat.description ? `${cat.description} · ` : ''}
+                            <span className="font-mono-tabular">
+                              {usage.ideas} {t.categories.ideasLabel} · {usage.videos}{' '}
+                              {t.categories.videosLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCatEditor({
+                              open: true,
+                              editing: cat,
+                              scopeChannelId: activeChannelId,
+                            })
+                          }
+                          title={t.common.edit}
+                          className="p-1.5 rounded text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteCatTarget(cat);
+                            const alt = categories.find((c) => c.id !== cat.id);
+                            setReassignCatToId(alt?.id ?? '');
+                          }}
+                          title={t.common.delete}
+                          className="p-1.5 rounded text-neutral-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* General Categories (Shared across all channels) */}
+        <div className="space-y-2.5 pt-4 border-t border-neutral-200 dark:border-[#2e2e2e]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+              <span>{t.categories.generalSection}</span>
+              <span className="font-mono-tabular text-neutral-400">
+                ({generalCategories.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setCatEditor({
+                  open: true,
+                  editing: null,
+                  scopeChannelId: null,
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 text-[11px] font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-800"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{t.categories.addGeneralCategory}</span>
+            </button>
+          </div>
+
+          {generalCategories.length === 0 ? (
+            <div className="py-4 text-center text-xs text-neutral-500 border border-dashed border-neutral-200 dark:border-neutral-700 rounded-lg">
+              {t.categories.noCategories}
+            </div>
+          ) : (
+            <div className="divide-y divide-neutral-200/70 dark:divide-[#2a2a2a] border border-neutral-200 dark:border-[#2e2e2e] rounded-lg">
+              {generalCategories.map((cat) => {
+                const usage = usageByCategoryId[cat.id] ?? {
+                  ideas: 0,
+                  videos: 0,
+                  sources: 0,
+                  events: 0,
+                  total: 0,
+                };
+                return (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: cat.color ?? '#64748b' }}
+                      />
+                      <span className="text-sm shrink-0">{cat.icon || '📁'}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                            {cat.name}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100/80 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 shrink-0">
+                            {t.categories.generalBadge}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                          {cat.description ? `${cat.description} · ` : ''}
+                          <span className="font-mono-tabular">
+                            {usage.ideas} {t.categories.ideasLabel} · {usage.videos}{' '}
+                            {t.categories.videosLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCatEditor({
+                            open: true,
+                            editing: cat,
+                            scopeChannelId: null,
+                          })
+                        }
+                        title={t.common.edit}
+                        className="p-1.5 rounded text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteCatTarget(cat);
+                          const alt = categories.find((c) => c.id !== cat.id);
+                          setReassignCatToId(alt?.id ?? '');
+                        }}
+                        title={t.common.delete}
+                        className="p-1.5 rounded text-neutral-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Inline Safe Delete Panel for Categories */}
+        {deleteCatTarget && (
+          <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 p-4 space-y-3 text-xs">
+            <div className="font-semibold text-red-900 dark:text-red-300">
+              {t.categories.deleteConfirmTitle} ({deleteCatTarget.name})
+            </div>
+            {(usageByCategoryId[deleteCatTarget.id]?.total ?? 0) > 0 ? (
+              <div className="space-y-2">
+                <p className="text-red-800/90 dark:text-red-200/90">
+                  {t.categories.deleteHasLinksWarning} (
+                  {usageByCategoryId[deleteCatTarget.id]?.total ?? 0} {t.categories.usageCount})
+                </p>
+                <label className="flex flex-col gap-1">
+                  <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                    {t.categories.reassignLabel}
+                  </span>
+                  <select
+                    value={reassignCatToId}
+                    onChange={(e) => setReassignCatToId(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242424] text-xs text-neutral-900 dark:text-neutral-100"
+                  >
+                    {categories
+                      .filter((c) => c.id !== deleteCatTarget.id)
+                      .map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.icon ? `${opt.icon} ` : ''}
+                          {opt.name}
+                        </option>
+                      ))}
+                    <option value="">{t.categories.clearAssignment}</option>
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <p className="text-red-800/80 dark:text-red-200/80">
+                {t.categories.deleteConfirmBody}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteCatTarget(null)}
+                className="px-3 py-1.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242424] text-xs font-medium text-neutral-700 dark:text-neutral-200"
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onDeleteCategory(deleteCatTarget.id, reassignCatToId);
+                  setDeleteCatTarget(null);
+                }}
+                className="px-3 py-1.5 rounded-md bg-red-600 text-white hover:bg-red-700 text-xs font-medium"
+              >
+                {t.categories.deleteCategory}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Customizable Video Properties */}
@@ -993,6 +1313,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onAddProperty={onAddProperty}
         onDeleteProperty={onDeleteProperty}
         onClose={() => setPropManagerOpen(false)}
+      />
+
+      <CategoryEditorModal
+        open={catEditor.open}
+        initialCategory={catEditor.editing}
+        scopeChannelId={catEditor.scopeChannelId}
+        allCategories={allCategories}
+        t={t}
+        onSave={onSaveCategory}
+        onClose={() =>
+          setCatEditor({ open: false, editing: null, scopeChannelId: activeChannelId || null })
+        }
       />
 
       <ConfirmDialog

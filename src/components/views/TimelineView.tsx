@@ -9,33 +9,46 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Episode, HistoricalEra, TimelineEvent } from '../../types/workspace';
+import type { Episode, TimelineEvent, WorkspaceCategory } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { createId } from '../../db/database';
 import { exportDatabaseAsCSV } from '../../utils/exportImport';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { CategorySelect } from '../categories/CategorySelect';
+import type { CategoryUsageStats } from '../categories/CategoryModal';
+import { resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 interface TimelineViewProps {
+  activeChannelId: string;
   events: TimelineEvent[];
   episodes: Episode[];
+  categories: WorkspaceCategory[];
+  allCategories: WorkspaceCategory[];
+  usageByCategoryId?: Record<string, CategoryUsageStats>;
   t: Translations;
   onSaveEvent: (evt: TimelineEvent) => void;
   onDeleteEvent: (id: string) => void;
   onSpinEpisodeFromEvent: (evt: TimelineEvent) => void;
   onOpenEpisode: (id: string) => void;
+  onSaveCategory: (category: WorkspaceCategory, isNew: boolean) => Promise<void> | void;
+  onDeleteCategory: (id: string, reassignToId: string) => Promise<void> | void;
   onToast: (msg: string) => void;
 }
 
-const ERAS: HistoricalEra[] = ['antiquity', 'classical', 'medieval', 'early_modern', 'modern'];
-
 export const TimelineView: React.FC<TimelineViewProps> = ({
+  activeChannelId,
   events,
   episodes,
+  categories,
+  allCategories,
+  usageByCategoryId,
   t,
   onSaveEvent,
   onDeleteEvent,
   onSpinEpisodeFromEvent,
   onOpenEpisode,
+  onSaveCategory,
+  onDeleteCategory,
   onToast,
 }) => {
   const [viewMode, setViewMode] = useState<'chronological' | 'table'>('chronological');
@@ -72,10 +85,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     const now = Date.now();
     const evt: TimelineEvent = {
       id: createId('evt'),
-      yearSort: 500,
-      yearLabel: '500 CE',
+      yearSort: new Date().getFullYear(),
+      yearLabel: String(new Date().getFullYear()),
       title: '',
-      era: 'medieval',
+      era: categories[0]?.id ?? '',
       region: '',
       significance: '',
       linkedEpisodeIds: [],
@@ -88,7 +101,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
   const handleExportCSV = () => {
     exportDatabaseAsCSV(
-      `historical-timeline-${new Date().toISOString().slice(0, 10)}.csv`,
+      `key-milestones-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         'ID',
         t.timeline.fields.yearSort,
@@ -103,7 +116,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         evt.yearSort,
         evt.yearLabel,
         evt.title,
-        t.eras[evt.era],
+        resolveCategoryLabel(evt.era, categories, t.eras, ''),
         evt.region,
         evt.significance,
       ])
@@ -193,9 +206,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <option value="all">
               {t.timeline.fields.era}: {t.common.all}
             </option>
-            {ERAS.map((era) => (
-              <option key={era} value={era}>
-                {t.eras[era]}
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.icon ? `${cat.icon} ` : ''}{cat.name}
               </option>
             ))}
           </select>
@@ -224,7 +237,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         {evt.yearLabel}
                       </div>
                       <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {t.eras[evt.era]}
+                        {resolveCategoryLabel(evt.era, categories, t.eras, '—')}
                       </div>
                     </div>
 
@@ -332,7 +345,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                         {evt.title || t.common.untitled}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
-                        {t.eras[evt.era]}
+                        {resolveCategoryLabel(evt.era, categories, t.eras, '—')}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-neutral-500 dark:text-neutral-400">
                         {evt.region || '—'}
@@ -444,26 +457,27 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <p className="text-[11px] text-neutral-500">{t.timeline.fields.yearSortHelp}</p>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.timeline.fields.era}</span>
-                  <select
+                  <CategorySelect
                     value={activeEvent.era}
-                    onChange={(e) =>
+                    onChange={(nextCatId) =>
                       onSaveEvent({
                         ...activeEvent,
-                        era: e.target.value as HistoricalEra,
+                        era: nextCatId,
                         updatedAt: Date.now(),
                       })
                     }
-                    className="px-3 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242424] text-sm text-neutral-900 dark:text-neutral-100 focus:outline-none"
-                  >
-                    {ERAS.map((era) => (
-                      <option key={era} value={era}>
-                        {t.eras[era]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    activeChannelId={activeChannelId}
+                    categories={categories}
+                    allCategories={allCategories}
+                    usageByCategoryId={usageByCategoryId}
+                    t={t}
+                    onSaveCategory={onSaveCategory}
+                    onDeleteCategory={onDeleteCategory}
+                    allowEmpty
+                  />
+                </div>
 
                 <label className="flex flex-col gap-1">
                   <span className="text-xs text-neutral-500">{t.timeline.fields.region}</span>

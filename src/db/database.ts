@@ -10,16 +10,26 @@ import type {
   CustomPropertyDef,
   CustomRecord,
   Episode,
+  LegacyHistoricalEra,
   PageTemplate,
   ProductionAsset,
   ProductionStage,
   ProductionTask,
+  PromptTemplate,
   ResearchSource,
   SavedDatabaseView,
   TimelineEvent,
+  WorkspaceCategory,
   WorkspaceNote,
   WorkspaceSettings,
 } from '../types/workspace';
+import {
+  LEGACY_ERA_COLORS,
+  LEGACY_ERA_ICONS,
+  LEGACY_ERA_KEYS,
+  LEGACY_ERA_LABELS_EN,
+  LEGACY_ERA_LABELS_FA,
+} from '../utils/categoryHelpers';
 
 export const DEFAULT_CHANNEL_ID = 'ch_chronicle_map';
 export const SECOND_CHANNEL_ID = 'ch_tarikh_persia';
@@ -64,25 +74,25 @@ export const COVER_ASSETS: Record<CoverId, { image?: string; gradient: string }>
 };
 
 export const DEFAULT_CUSTOM_VIDEO_PROPERTIES: CustomPropertyDef[] = [
-  { id: 'prop_narrator', databaseId: 'episodes', name: 'Narrator', type: 'text' },
+  { id: 'prop_narrator', databaseId: 'episodes', name: 'Host / Narrator', type: 'text' },
   {
     id: 'prop_map_level',
     databaseId: 'episodes',
-    name: 'Map Complexity',
+    name: 'Production Complexity',
     type: 'select',
-    options: ['Light', 'Standard', 'Heavy 3D'],
+    options: ['Simple', 'Standard', 'Advanced'],
   },
   {
     id: 'prop_tags',
     databaseId: 'episodes',
-    name: 'Topics',
+    name: 'Tags',
     type: 'multi_select',
-    options: ['Archaeology', 'Trade', 'Warfare', 'Biography', 'Architecture'],
+    options: ['Evergreen', 'Trending', 'Deep Dive', 'Tutorial', 'Review'],
   },
   {
     id: 'prop_fact_checked',
     databaseId: 'episodes',
-    name: 'Fact-Checked',
+    name: 'Verified',
     type: 'checkbox',
   },
   {
@@ -120,6 +130,36 @@ export function createDefaultPropertiesForChannel(channelId: string): CustomProp
     id: `${prop.id}_${channelId}`,
     channelId,
   }));
+}
+
+export function isLegacyEraKey(value: unknown): value is LegacyHistoricalEra {
+  return typeof value === 'string' && (LEGACY_ERA_KEYS as readonly string[]).includes(value);
+}
+
+export function createDefaultCategoriesForChannel(
+  channelId: string,
+  language: 'en' | 'fa'
+): WorkspaceCategory[] {
+  const now = Date.now();
+  const labels = language === 'fa' ? LEGACY_ERA_LABELS_FA : LEGACY_ERA_LABELS_EN;
+  return LEGACY_ERA_KEYS.map((key) => ({
+    id: `cat_${channelId}_${key}`,
+    channelId,
+    name: labels[key],
+    description: undefined,
+    color: LEGACY_ERA_COLORS[key],
+    icon: LEGACY_ERA_ICONS[key],
+    createdAt: now,
+    updatedAt: now,
+  }));
+}
+
+/**
+ * General categories are never forced onto the workspace by default.
+ * Users explicitly create General categories only when they want shared tags across channels.
+ */
+export function createDefaultGeneralCategories(): WorkspaceCategory[] {
+  return [];
 }
 
 export function createDefaultViewsForChannel(channelId: string): SavedDatabaseView[] {
@@ -169,6 +209,8 @@ export function createDefaultViewsForChannel(channelId: string): SavedDatabaseVi
 
 class HistoryCreatorDB extends Dexie {
   channels!: Table<Channel, string>;
+  categories!: Table<WorkspaceCategory, string>;
+  promptTemplates!: Table<PromptTemplate, string>;
   ideas!: Table<ContentIdea, string>;
   episodes!: Table<Episode, string>;
   sources!: Table<ResearchSource, string>;
@@ -343,6 +385,121 @@ class HistoryCreatorDB extends Dexie {
           }
         }
       });
+    this.version(5)
+      .stores({
+        channels: 'id, name, language, niche, pinned, archived, updatedAt',
+        categories: 'id, channelId, name, updatedAt',
+        ideas: 'id, channelId, civilization, historicalPeriod, demand, competition, priority, status, archived, updatedAt',
+        episodes: 'id, channelId, stage, era, format, targetDate, series, pinned, archived, updatedAt',
+        sources: 'id, channelId, sourceType, era, verification, reliabilityRating, author, archived, updatedAt',
+        assets: 'id, channelId, assetType, status, episodeId, archived, updatedAt',
+        competitors: 'id, channelId, name, archived, updatedAt',
+        competitorVideos: 'id, workspaceChannelId, channelId, views, publishedDate, archived, updatedAt',
+        analytics: 'id, channelId, episodeId, window, recordedDate, updatedAt',
+        timelineEvents: 'id, channelId, yearSort, era, region, archived, updatedAt',
+        tasks: 'id, channelId, status, priority, category, dueDate, episodeId, archived, updatedAt',
+        notes: 'id, channelId, category, pinned, archived, updatedAt',
+        propertyDefs: 'id, channelId, databaseId, type',
+        savedViews: 'id, channelId, databaseId, layout, updatedAt',
+        templates: 'id, channelId, targetDatabase, updatedAt',
+        customDatabases: 'id, channelId, name, updatedAt',
+        customRecords: 'id, channelId, databaseId, archived, updatedAt',
+        settings: 'id',
+      })
+      .upgrade(async (tx) => {
+        const now = Date.now();
+        const channels = (await tx.table('channels').toArray()) as Channel[];
+        const channelLangMap = new Map<string, 'en' | 'fa'>();
+        for (const ch of channels) {
+          channelLangMap.set(ch.id, ch.language === 'fa' ? 'fa' : 'en');
+        }
+
+        const catTable = tx.table('categories');
+        const ensureChannelCat = async (chId: string, eraKey: LegacyHistoricalEra) => {
+          const id = `cat_${chId}_${eraKey}`;
+          const exists = await catTable.get(id);
+          if (!exists) {
+            const lang = channelLangMap.get(chId) ?? 'en';
+            const labels = lang === 'fa' ? LEGACY_ERA_LABELS_FA : LEGACY_ERA_LABELS_EN;
+            await catTable.put({
+              id,
+              channelId: chId,
+              name: labels[eraKey],
+              color: LEGACY_ERA_COLORS[eraKey],
+              icon: LEGACY_ERA_ICONS[eraKey],
+              createdAt: now,
+              updatedAt: now,
+            } satisfies WorkspaceCategory);
+          }
+          return id;
+        };
+
+        const ensureGeneralCat = async (eraKey: LegacyHistoricalEra) => {
+          const exists = await catTable.get(eraKey);
+          if (!exists) {
+            await catTable.put({
+              id: eraKey,
+              channelId: null,
+              name: LEGACY_ERA_LABELS_EN[eraKey],
+              color: LEGACY_ERA_COLORS[eraKey],
+              icon: LEGACY_ERA_ICONS[eraKey],
+              createdAt: now,
+              updatedAt: now,
+            } satisfies WorkspaceCategory);
+          }
+          return eraKey;
+        };
+
+        // Pre-create starter categories for every existing channel
+        for (const ch of channels) {
+          for (const key of LEGACY_ERA_KEYS) {
+            await ensureChannelCat(ch.id, key);
+          }
+        }
+
+        const migrateTable = async (tableName: string, field: 'historicalPeriod' | 'era') => {
+          const rows = (await tx.table(tableName).toArray()) as Array<
+            Record<string, unknown> & { id: string; channelId?: string }
+          >;
+          for (const row of rows) {
+            const currentVal = row[field];
+            if (!isLegacyEraKey(currentVal)) continue;
+            if (row.channelId && channelLangMap.has(row.channelId)) {
+              const nextId = await ensureChannelCat(row.channelId, currentVal);
+              await tx.table(tableName).update(row.id, { [field]: nextId });
+            } else {
+              // Missing or unknown channelId: do not guess — preserve as General category
+              await ensureGeneralCat(currentVal);
+            }
+          }
+        };
+
+        await migrateTable('ideas', 'historicalPeriod');
+        await migrateTable('episodes', 'era');
+        await migrateTable('sources', 'era');
+        await migrateTable('timelineEvents', 'era');
+      });
+    this.version(6).stores({
+      channels: 'id, name, language, niche, pinned, archived, updatedAt',
+      categories: 'id, channelId, name, updatedAt',
+      promptTemplates: 'id, channelId, category, name, updatedAt',
+      ideas: 'id, channelId, civilization, historicalPeriod, demand, competition, priority, status, archived, updatedAt',
+      episodes: 'id, channelId, stage, era, format, targetDate, series, pinned, archived, updatedAt',
+      sources: 'id, channelId, sourceType, era, verification, reliabilityRating, author, archived, updatedAt',
+      assets: 'id, channelId, assetType, status, episodeId, archived, updatedAt',
+      competitors: 'id, channelId, name, archived, updatedAt',
+      competitorVideos: 'id, workspaceChannelId, channelId, views, publishedDate, archived, updatedAt',
+      analytics: 'id, channelId, episodeId, window, recordedDate, updatedAt',
+      timelineEvents: 'id, channelId, yearSort, era, region, archived, updatedAt',
+      tasks: 'id, channelId, status, priority, category, dueDate, episodeId, archived, updatedAt',
+      notes: 'id, channelId, category, pinned, archived, updatedAt',
+      propertyDefs: 'id, channelId, databaseId, type',
+      savedViews: 'id, channelId, databaseId, layout, updatedAt',
+      templates: 'id, channelId, targetDatabase, updatedAt',
+      customDatabases: 'id, channelId, name, updatedAt',
+      customRecords: 'id, channelId, databaseId, archived, updatedAt',
+      settings: 'id',
+    });
   }
 }
 
@@ -1999,11 +2156,51 @@ export function getSeedData() {
     updatedAt: now,
   };
 
+  const seedCategories: WorkspaceCategory[] = [
+    ...createDefaultCategoriesForChannel(DEFAULT_CHANNEL_ID, 'en'),
+    ...createDefaultCategoriesForChannel(SECOND_CHANNEL_ID, 'fa'),
+    ...createDefaultGeneralCategories(),
+  ];
+
+  const mapSeedEra = (channelId: string, value: string) =>
+    isLegacyEraKey(value) ? `cat_${channelId}_${value}` : value;
+
   return {
     channels: [defaultChannel, secondChannel],
-    ideas: [...ideas.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })), ...secondIdeas],
-    episodes: [...episodes.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })), ...secondEpisodes],
-    sources: [...sources.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })), ...secondSources],
+    categories: seedCategories,
+    ideas: [
+      ...ideas.map((x) => ({
+        ...x,
+        channelId: DEFAULT_CHANNEL_ID,
+        historicalPeriod: mapSeedEra(DEFAULT_CHANNEL_ID, x.historicalPeriod),
+      })),
+      ...secondIdeas.map((x) => ({
+        ...x,
+        historicalPeriod: mapSeedEra(SECOND_CHANNEL_ID, x.historicalPeriod),
+      })),
+    ],
+    episodes: [
+      ...episodes.map((x) => ({
+        ...x,
+        channelId: DEFAULT_CHANNEL_ID,
+        era: mapSeedEra(DEFAULT_CHANNEL_ID, x.era),
+      })),
+      ...secondEpisodes.map((x) => ({
+        ...x,
+        era: mapSeedEra(SECOND_CHANNEL_ID, x.era),
+      })),
+    ],
+    sources: [
+      ...sources.map((x) => ({
+        ...x,
+        channelId: DEFAULT_CHANNEL_ID,
+        era: mapSeedEra(DEFAULT_CHANNEL_ID, x.era),
+      })),
+      ...secondSources.map((x) => ({
+        ...x,
+        era: mapSeedEra(SECOND_CHANNEL_ID, x.era),
+      })),
+    ],
     assets: assets.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })),
     competitors: [
       ...competitors.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })),
@@ -2018,8 +2215,15 @@ export function getSeedData() {
       ...secondAnalytics,
     ],
     timelineEvents: [
-      ...timelineEvents.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })),
-      ...secondTimeline,
+      ...timelineEvents.map((x) => ({
+        ...x,
+        channelId: DEFAULT_CHANNEL_ID,
+        era: mapSeedEra(DEFAULT_CHANNEL_ID, x.era),
+      })),
+      ...secondTimeline.map((x) => ({
+        ...x,
+        era: mapSeedEra(SECOND_CHANNEL_ID, x.era),
+      })),
     ],
     tasks: [...tasks.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })), ...secondTasks],
     notes: [...notes.map((x) => ({ ...x, channelId: DEFAULT_CHANNEL_ID })), ...secondNotes],
@@ -2049,6 +2253,8 @@ export function getSeedData() {
 
 const ALL_DATA_TABLES = [
   () => db.channels,
+  () => db.categories,
+  () => db.promptTemplates,
   () => db.ideas,
   () => db.episodes,
   () => db.sources,
@@ -2067,6 +2273,235 @@ const ALL_DATA_TABLES = [
   () => db.settings,
 ];
 
+export function getNeutralStarterSeedData() {
+  const now = Date.now();
+  const chTechId = 'ch_tech_signal';
+  const chLearnId = 'ch_daily_lab';
+
+  const channels: Channel[] = [
+    {
+      id: chTechId,
+      name: 'Signal & Systems',
+      creatorName: 'Alex Morgan',
+      logo: '',
+      banner: 'slate',
+      description: 'Practical explainers covering software, hardware, and everyday workflows.',
+      language: 'en',
+      country: 'United States',
+      niche: 'Technology & Productivity',
+      url: '',
+      timezone: 'UTC',
+      currency: 'USD',
+      publishingSchedule: {
+        cadence: '1 video / week',
+        publishDays: ['Wed'],
+        publishTime: '16:00',
+        notes: 'Publish main video mid-week with follow-up Shorts.',
+      },
+      contentStrategy: 'Clear, structured breakdowns focused on practical takeaways.',
+      targetAudience: 'Builders, creators, and curious tech users',
+      contentStyle: 'Structured visual explainers',
+      toneOfVoice: 'Clear, analytical, and approachable',
+      pinned: true,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: chLearnId,
+      name: 'آزمایشگاه زندگی',
+      creatorName: 'استودیو دانش',
+      logo: '',
+      banner: 'library',
+      description: 'ویدیوهای آموزشی و تحلیلی درباره علم، ابزارهای روزمره و مهارت‌های کاربردی.',
+      language: 'fa',
+      country: 'Iran',
+      niche: 'آموزش و سبک زندگی',
+      url: '',
+      timezone: 'Asia/Tehran',
+      currency: 'USD',
+      publishingSchedule: {
+        cadence: '۱ ویدیو در هفته',
+        publishDays: ['Thu'],
+        publishTime: '19:00',
+        notes: 'انتشار ویدیوی اصلی عصر پنجشنبه.',
+      },
+      contentStrategy: 'توضیح ساده مفاهیم پیچیده با مثال‌های واقعی و کاربردی.',
+      targetAudience: 'مخاطبان علاقه‌مند به یادگیری و رشد شخصی',
+      contentStyle: 'آموزشی و داستان‌محور',
+      toneOfVoice: 'صمیمی، دقیق و قابل فهم',
+      pinned: false,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const categories: WorkspaceCategory[] = [
+    { id: 'cat_tech_ai', channelId: chTechId, name: 'AI & Software', color: '#0284c7', icon: '💻', createdAt: now, updatedAt: now },
+    { id: 'cat_tech_reviews', channelId: chTechId, name: 'Product Reviews', color: '#7c3aed', icon: '🎬', createdAt: now, updatedAt: now },
+    { id: 'cat_tech_tutorials', channelId: chTechId, name: 'Tutorials', color: '#059669', icon: '🧭', createdAt: now, updatedAt: now },
+    { id: 'cat_learn_edu', channelId: chLearnId, name: 'آموزش کاربردی', color: '#059669', icon: '📚', createdAt: now, updatedAt: now },
+    { id: 'cat_learn_sci', channelId: chLearnId, name: 'علم و فناوری', color: '#0284c7', icon: '💡', createdAt: now, updatedAt: now },
+    { id: 'cat_learn_rev', channelId: chLearnId, name: 'تحلیل و بررسی', color: '#b45309', icon: '🎯', createdAt: now, updatedAt: now },
+  ];
+
+  const promptTemplates: PromptTemplate[] = [
+    {
+      id: 'ptpl_general_script',
+      channelId: chTechId,
+      name: 'Video Script Outline',
+      description: 'Reusable structure for outlining any video script',
+      category: 'script',
+      template:
+        'Write a crisp {{video_duration}} YouTube script outline for "{{video_title}}" on {{channel_name}} ({{channel_niche}}).\nTopic: {{topic}} | Category: {{category}}\nAudience: {{target_audience}}\nStyle & Tone: {{content_style}}, {{tone_of_voice}}\nLanguage: {{content_language}}\nExtra instructions: {{additional_instructions}}',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'ptpl_learn_fa_hook',
+      channelId: chLearnId,
+      name: 'قلاب شروع ویدیو',
+      description: 'طراحی قلاب ۳۰ ثانیه‌ای برای موضوعات مختلف کانال',
+      category: 'script',
+      template:
+        'سه قلاب شروع ۳۰ ثانیه‌ای برای ویدیوی «{{video_title}}» در کانال {{channel_name}} ({{channel_niche}}) بنویس.\nموضوع: {{topic}} | دسته‌بندی: {{category}}\nمخاطب: {{target_audience}}\nسبک و لحن: {{content_style}}، {{tone_of_voice}}\nزبان خروجی: {{content_language}}\nتوضیحات تکمیلی: {{additional_instructions}}',
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const ideas: ContentIdea[] = [
+    {
+      id: 'idea_neutral_1',
+      channelId: chTechId,
+      title: 'How Local-First Apps Beat Cloud Tools for Speed',
+      civilization: 'Software Architecture',
+      historicalPeriod: 'cat_tech_ai',
+      storyAngle: 'Compare real latency and offline reliability across everyday creator apps.',
+      demand: 'high',
+      competition: 'medium',
+      priority: 'high',
+      status: 'approved',
+      notes: '',
+      linkedEpisodeId: 'ep_neutral_1',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'idea_neutral_2',
+      channelId: chLearnId,
+      title: 'چرا تمرکز عمیق سخت‌تر شده و چطور آن را برگردانیم؟',
+      civilization: 'مدیریت زمان',
+      historicalPeriod: 'cat_learn_edu',
+      storyAngle: 'بررسی ساده عادت‌های دیجیتال و سه راهکار عملی برای تمرکز روزانه.',
+      demand: 'high',
+      competition: 'medium',
+      priority: 'high',
+      status: 'evaluating',
+      notes: '',
+      linkedEpisodeId: '',
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const episodes: Episode[] = [
+    {
+      id: 'ep_neutral_1',
+      channelId: chTechId,
+      title: 'How Local-First Apps Beat Cloud Tools for Speed',
+      series: 'Architecture Series',
+      civilization: 'Software Architecture',
+      topic: 'Local-First Software',
+      era: 'cat_tech_ai',
+      stage: 'scripting',
+      format: 'essay',
+      targetDate: new Date(now + 7 * 86400000).toISOString().slice(0, 10),
+      durationMinutes: 14,
+      hook: 'Why waiting 800ms for every click slowly drains creative flow.',
+      thumbnailConcept: 'Split screen: instant local app vs spinning cloud loader',
+      youtubeUrl: '',
+      coverId: 'slate',
+      sourceIds: [],
+      customProperties: {},
+      blocks: [
+        { id: createId('blk'), type: 'heading', meta: '2', content: 'Hook & Core Promise' },
+        { id: createId('blk'), type: 'paragraph', content: 'Show the real-world difference between local reads and round-trip cloud calls.' },
+      ],
+      pinned: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'ep_neutral_2',
+      channelId: chLearnId,
+      title: 'راهنمای ساخت عادت‌های ماندگار در ۳۰ روز',
+      series: 'مهارت‌های روزمره',
+      civilization: 'توسعه فردی',
+      topic: 'عادت‌سازی',
+      era: 'cat_learn_edu',
+      stage: 'researching',
+      format: 'essay',
+      targetDate: new Date(now + 10 * 86400000).toISOString().slice(0, 10),
+      durationMinutes: 12,
+      hook: 'اکثر برنامه‌های ۳۰ روزه در روز هفتم متوقف می‌شوند؛ این یکی فرق دارد.',
+      thumbnailConcept: 'تقویم ساده با ۷ تیک سبز و یک علامت توقف',
+      youtubeUrl: '',
+      coverId: 'library',
+      sourceIds: [],
+      customProperties: {},
+      blocks: [
+        { id: createId('blk'), type: 'heading', meta: '2', content: 'مقدمه و زاویه دید' },
+        { id: createId('blk'), type: 'paragraph', content: 'سه اشتباه رایج در شروع عادت جدید و جایگزین عملی هرکدام.' },
+      ],
+      pinned: true,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const defaultSettings: WorkspaceSettings = {
+    id: 'singleton',
+    activeChannelId: chTechId,
+    channelName: channels[0].name,
+    creatorName: channels[0].creatorName,
+    language: 'en',
+    theme: 'light',
+    customVideoProperties: DEFAULT_CUSTOM_VIDEO_PROPERTIES,
+    seeded: true,
+    updatedAt: now,
+  };
+
+  return {
+    channels,
+    categories,
+    promptTemplates,
+    ideas,
+    episodes,
+    sources: [] as ResearchSource[],
+    assets: [] as ProductionAsset[],
+    competitors: [] as CompetitorChannel[],
+    competitorVideos: [] as CompetitorVideo[],
+    analytics: [] as AnalyticsSnapshot[],
+    timelineEvents: [] as TimelineEvent[],
+    tasks: [] as ProductionTask[],
+    notes: [] as WorkspaceNote[],
+    propertyDefs: [
+      ...createDefaultPropertiesForChannel(chTechId),
+      ...createDefaultPropertiesForChannel(chLearnId),
+    ],
+    savedViews: [
+      ...createDefaultViewsForChannel(chTechId),
+      ...createDefaultViewsForChannel(chLearnId),
+    ],
+    templates: [] as PageTemplate[],
+    customDatabases: [] as CustomDatabase[],
+    customRecords: [] as CustomRecord[],
+    settings: defaultSettings,
+  };
+}
+
 export async function ensureSeeded(): Promise<WorkspaceSettings> {
   const existingSettings = await db.settings.get('singleton');
   const seed = getSeedData();
@@ -2081,43 +2516,124 @@ export async function ensureSeeded(): Promise<WorkspaceSettings> {
   ]);
 
   if (existingSettings?.seeded && channelsCount > 0 && epCount > 0) {
-    // Safety net: ensure every existing record has a channelId even after edge-case manual imports
+    // Safety net: ensure every existing record has a channelId and categories are seeded/migrated
     const fallbackChannelId =
       existingSettings.activeChannelId ||
       (await db.channels.toCollection().first())?.id ||
       DEFAULT_CHANNEL_ID;
-    const orphanCount = await db.episodes.filter((e) => !e.channelId).count();
-    if (orphanCount === 0) {
+    const [orphanCount, catsCount, legacyIdeaCount, legacyEpCount, legacySrcCount, legacyEvtCount] =
+      await Promise.all([
+        db.episodes.filter((e) => !e.channelId).count(),
+        db.categories.count(),
+        db.ideas.filter((i) => isLegacyEraKey(i.historicalPeriod)).count(),
+        db.episodes.filter((e) => isLegacyEraKey(e.era)).count(),
+        db.sources.filter((s) => isLegacyEraKey(s.era)).count(),
+        db.timelineEvents.filter((t) => isLegacyEraKey(t.era)).count(),
+      ]);
+
+    const needsLegacyMigration =
+      catsCount === 0 || legacyIdeaCount + legacyEpCount + legacySrcCount + legacyEvtCount > 0;
+
+    if (orphanCount === 0 && !needsLegacyMigration) {
       return existingSettings;
     }
+
     await db.transaction(
       'rw',
       ALL_DATA_TABLES.map((fn) => fn()),
       async () => {
-        const scoped = [
-          db.ideas,
-          db.episodes,
-          db.sources,
-          db.assets,
-          db.competitors,
-          db.analytics,
-          db.timelineEvents,
-          db.tasks,
-          db.notes,
-          db.propertyDefs,
-          db.savedViews,
-          db.templates,
-          db.customDatabases,
-          db.customRecords,
-        ];
-        for (const tbl of scoped) {
-          await (tbl as any).toCollection().modify((rec: { channelId?: string }) => {
-            if (!rec.channelId) rec.channelId = fallbackChannelId;
+        if (orphanCount > 0) {
+          const scoped = [
+            db.ideas,
+            db.episodes,
+            db.sources,
+            db.assets,
+            db.competitors,
+            db.analytics,
+            db.timelineEvents,
+            db.tasks,
+            db.notes,
+            db.propertyDefs,
+            db.savedViews,
+            db.templates,
+            db.customDatabases,
+            db.customRecords,
+          ];
+          for (const tbl of scoped) {
+            await (tbl as any).toCollection().modify((rec: { channelId?: string }) => {
+              if (!rec.channelId) rec.channelId = fallbackChannelId;
+            });
+          }
+          await db.competitorVideos.toCollection().modify((rec: CompetitorVideo) => {
+            if (!rec.workspaceChannelId) rec.workspaceChannelId = fallbackChannelId;
           });
         }
-        await db.competitorVideos.toCollection().modify((rec: CompetitorVideo) => {
-          if (!rec.workspaceChannelId) rec.workspaceChannelId = fallbackChannelId;
-        });
+
+        if (needsLegacyMigration) {
+          const now = Date.now();
+          const channels = await db.channels.toArray();
+          const channelLangMap = new Map<string, 'en' | 'fa'>();
+          for (const ch of channels) {
+            channelLangMap.set(ch.id, ch.language === 'fa' ? 'fa' : 'en');
+          }
+
+          const ensureChCat = async (chId: string, eraKey: LegacyHistoricalEra) => {
+            const id = `cat_${chId}_${eraKey}`;
+            if (!(await db.categories.get(id))) {
+              const lang = channelLangMap.get(chId) ?? 'en';
+              const labels = lang === 'fa' ? LEGACY_ERA_LABELS_FA : LEGACY_ERA_LABELS_EN;
+              await db.categories.put({
+                id,
+                channelId: chId,
+                name: labels[eraKey],
+                color: LEGACY_ERA_COLORS[eraKey],
+                icon: LEGACY_ERA_ICONS[eraKey],
+                createdAt: now,
+                updatedAt: now,
+              });
+            }
+            return id;
+          };
+
+          const ensureGenCat = async (eraKey: LegacyHistoricalEra) => {
+            if (!(await db.categories.get(eraKey))) {
+              await db.categories.put({
+                id: eraKey,
+                channelId: null,
+                name: LEGACY_ERA_LABELS_EN[eraKey],
+                color: LEGACY_ERA_COLORS[eraKey],
+                icon: LEGACY_ERA_ICONS[eraKey],
+                createdAt: now,
+                updatedAt: now,
+              });
+            }
+            return eraKey;
+          };
+
+          const fixRecords = async (
+            table: any,
+            field: 'historicalPeriod' | 'era'
+          ) => {
+            const rows = (await table.toArray()) as Array<
+              Record<string, unknown> & { id: string; channelId?: string }
+            >;
+            for (const row of rows) {
+              const val = row[field];
+              if (!isLegacyEraKey(val)) continue;
+              if (row.channelId && channelLangMap.has(row.channelId)) {
+                const nextId = await ensureChCat(row.channelId, val);
+                await table.update(row.id, { [field]: nextId });
+              } else {
+                await ensureGenCat(val);
+              }
+            }
+          };
+
+          await fixRecords(db.ideas, 'historicalPeriod');
+          await fixRecords(db.episodes, 'era');
+          await fixRecords(db.sources, 'era');
+          await fixRecords(db.timelineEvents, 'era');
+        }
       }
     );
     return existingSettings;
@@ -2192,38 +2708,27 @@ export async function ensureSeeded(): Promise<WorkspaceSettings> {
         return;
       }
 
-      // Brand-new workspace install: seed both independent channels cleanly
-      if (channelsCount === 0) await db.channels.bulkPut(seed.channels);
-      if ((await db.ideas.count()) === 0) await db.ideas.bulkPut(seed.ideas);
-      if (epCount === 0) await db.episodes.bulkPut(seed.episodes);
-      if ((await db.sources.count()) === 0) await db.sources.bulkPut(seed.sources);
-      if ((await db.assets.count()) === 0) await db.assets.bulkPut(seed.assets);
-      if ((await db.competitors.count()) === 0) await db.competitors.bulkPut(seed.competitors);
-      if ((await db.competitorVideos.count()) === 0)
-        await db.competitorVideos.bulkPut(seed.competitorVideos);
-      if ((await db.analytics.count()) === 0) await db.analytics.bulkPut(seed.analytics);
-      if ((await db.timelineEvents.count()) === 0)
-        await db.timelineEvents.bulkPut(seed.timelineEvents);
-      if ((await db.tasks.count()) === 0) await db.tasks.bulkPut(seed.tasks);
-      if ((await db.notes.count()) === 0) await db.notes.bulkPut(seed.notes);
-      if (propCount === 0) await db.propertyDefs.bulkPut(seed.propertyDefs);
-      if (viewCount === 0) await db.savedViews.bulkPut(seed.savedViews);
-      if (tplCount === 0) await db.templates.bulkPut(seed.templates);
-      if (cdbCount === 0) {
-        await db.customDatabases.bulkPut(seed.customDatabases);
-        await db.customRecords.bulkPut(seed.customRecords);
-      }
+      // Brand-new workspace install: seed clean topic-agnostic multi-niche channels
+      const neutralSeed = getNeutralStarterSeedData();
+      if (channelsCount === 0) await db.channels.bulkPut(neutralSeed.channels);
+      if ((await db.categories.count()) === 0) await db.categories.bulkPut(neutralSeed.categories);
+      if ((await db.promptTemplates.count()) === 0)
+        await db.promptTemplates.bulkPut(neutralSeed.promptTemplates);
+      if ((await db.ideas.count()) === 0) await db.ideas.bulkPut(neutralSeed.ideas);
+      if (epCount === 0) await db.episodes.bulkPut(neutralSeed.episodes);
+      if (propCount === 0) await db.propertyDefs.bulkPut(neutralSeed.propertyDefs);
+      if (viewCount === 0) await db.savedViews.bulkPut(neutralSeed.savedViews);
 
       const mergedSettings: WorkspaceSettings = existingSettings
         ? {
-            ...seed.settings,
+            ...neutralSeed.settings,
             ...existingSettings,
-            activeChannelId: existingSettings.activeChannelId || DEFAULT_CHANNEL_ID,
+            activeChannelId: existingSettings.activeChannelId || neutralSeed.channels[0].id,
             customVideoProperties:
               existingSettings.customVideoProperties ?? DEFAULT_CUSTOM_VIDEO_PROPERTIES,
             seeded: true,
           }
-        : seed.settings;
+        : neutralSeed.settings;
       await db.settings.put(mergedSettings);
     }
   );
@@ -2239,8 +2744,8 @@ export async function initializeNewChannelData(channel: Channel): Promise<void> 
     channelId: channel.id,
     title:
       channel.language === 'fa'
-        ? `راهنمای تحریریه — ${channel.name}`
-        : `Editorial Standards — ${channel.name}`,
+        ? `راهنمای تولید محتوا — ${channel.name}`
+        : `Channel Guide — ${channel.name}`,
     category: channel.language === 'fa' ? 'راهنمای کانال' : 'Channel Guide',
     coverId: typeof channel.banner === 'string' && channel.banner in COVER_ASSETS
       ? (channel.banner as CoverId)
@@ -2263,6 +2768,8 @@ export async function initializeNewChannelData(channel: Channel): Promise<void> 
     updatedAt: Date.now(),
   };
 
+  // Topic-agnostic: new channels start with zero forced historical categories.
+  // Users create their own channel-specific categories inline or in Settings.
   await db.transaction(
     'rw',
     [db.channels, db.propertyDefs, db.savedViews, db.notes],
@@ -2301,6 +2808,8 @@ export async function duplicateChannelWithData(
   }
 
   const [
+    categories,
+    promptTemplates,
     ideas,
     episodes,
     sources,
@@ -2317,6 +2826,8 @@ export async function duplicateChannelWithData(
     customDatabases,
     customRecords,
   ] = await Promise.all([
+    db.categories.where('channelId').equals(sourceChannelId).toArray(),
+    db.promptTemplates.where('channelId').equals(sourceChannelId).toArray(),
     db.ideas.where('channelId').equals(sourceChannelId).toArray(),
     db.episodes.where('channelId').equals(sourceChannelId).toArray(),
     db.sources.where('channelId').equals(sourceChannelId).toArray(),
@@ -2341,8 +2852,10 @@ export async function duplicateChannelWithData(
     return idMap.get(oldId)!;
   };
   const remapRef = (oldId: string): string => (oldId ? idMap.get(oldId) ?? '' : '');
+  const remapCategoryRef = (oldId: string): string => (oldId ? idMap.get(oldId) ?? oldId : '');
 
   // Pre-register primary IDs so cross-table FKs resolve cleanly
+  categories.forEach((c) => mapId(c.id, 'cat'));
   episodes.forEach((e) => mapId(e.id, 'ep'));
   sources.forEach((s) => mapId(s.id, 'src'));
   competitors.forEach((c) => mapId(c.id, 'cmp'));
@@ -2371,11 +2884,32 @@ export async function duplicateChannelWithData(
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
       await db.channels.put(clonedChannel);
+      await db.categories.bulkPut(
+        categories.map((c) => ({
+          ...c,
+          id: mapId(c.id, 'cat'),
+          channelId: newChannelId,
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+      if (promptTemplates.length) {
+        await db.promptTemplates.bulkPut(
+          promptTemplates.map((pt) => ({
+            ...pt,
+            id: createId('ptpl'),
+            channelId: newChannelId,
+            createdAt: now,
+            updatedAt: now,
+          }))
+        );
+      }
       await db.sources.bulkPut(
         sources.map((s) => ({
           ...s,
           id: mapId(s.id, 'src'),
           channelId: newChannelId,
+          era: remapCategoryRef(s.era),
           customProperties: remapCustomPropMap(s.customProperties),
           createdAt: now,
           updatedAt: now,
@@ -2386,6 +2920,7 @@ export async function duplicateChannelWithData(
           ...ep,
           id: mapId(ep.id, 'ep'),
           channelId: newChannelId,
+          era: remapCategoryRef(ep.era),
           sourceIds: ep.sourceIds.map(remapRef).filter(Boolean),
           customProperties: remapCustomPropMap(ep.customProperties),
           blocks: ep.blocks.map((b) => ({ ...b, id: createId('blk') })),
@@ -2398,6 +2933,7 @@ export async function duplicateChannelWithData(
           ...i,
           id: mapId(i.id, 'idea'),
           channelId: newChannelId,
+          historicalPeriod: remapCategoryRef(i.historicalPeriod),
           linkedEpisodeId: remapRef(i.linkedEpisodeId),
           customProperties: remapCustomPropMap(i.customProperties),
           createdAt: now,
@@ -2449,6 +2985,7 @@ export async function duplicateChannelWithData(
           ...ev,
           id: createId('evt'),
           channelId: newChannelId,
+          era: remapCategoryRef(ev.era),
           linkedEpisodeIds: ev.linkedEpisodeIds.map(remapRef).filter(Boolean),
           createdAt: now,
           updatedAt: now,
@@ -2543,6 +3080,8 @@ export async function deleteChannelAndAllData(channelId: string): Promise<string
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
       await db.channels.delete(channelId);
+      await db.categories.where('channelId').equals(channelId).delete();
+      await db.promptTemplates.where('channelId').equals(channelId).delete();
       await db.ideas.where('channelId').equals(channelId).delete();
       await db.episodes.where('channelId').equals(channelId).delete();
       await db.sources.where('channelId').equals(channelId).delete();
@@ -2584,6 +3123,9 @@ export async function clearChannelData(channelId: string): Promise<void> {
     'rw',
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
+      // Only delete this channel's private categories & prompt templates; never delete General (channelId: null)
+      await db.categories.where('channelId').equals(channelId).delete();
+      await db.promptTemplates.where('channelId').equals(channelId).delete();
       await db.ideas.where('channelId').equals(channelId).delete();
       await db.episodes.where('channelId').equals(channelId).delete();
       await db.sources.where('channelId').equals(channelId).delete();
@@ -2622,6 +3164,7 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
   await clearChannelData(channelId);
 
   // Clone primary sample records cleanly for this channelId with remapped links
+  const baseCats = seed.categories.filter((c) => c.channelId === templateChannelId);
   const baseEps = seed.episodes.filter((e) => e.channelId === templateChannelId);
   const baseIdeas = seed.ideas.filter((i) => i.channelId === templateChannelId);
   const baseSources = seed.sources.filter((s) => s.channelId === templateChannelId);
@@ -2644,6 +3187,8 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
     if (!idMap.has(oldId)) idMap.set(oldId, createId(prefix));
     return idMap.get(oldId)!;
   };
+  const remapCat = (oldId: string) => (oldId ? idMap.get(oldId) ?? oldId : '');
+  baseCats.forEach((c) => mapIt(c.id, 'cat'));
   baseEps.forEach((e) => mapIt(e.id, 'ep'));
   baseSources.forEach((s) => mapIt(s.id, 'src'));
   baseComps.forEach((c) => mapIt(c.id, 'cmp'));
@@ -2653,14 +3198,24 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
     'rw',
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
+      await db.categories.bulkPut(
+        baseCats.map((c) => ({ ...c, id: mapIt(c.id, 'cat'), channelId, updatedAt: now }))
+      );
       await db.sources.bulkPut(
-        baseSources.map((s) => ({ ...s, id: mapIt(s.id, 'src'), channelId, updatedAt: now }))
+        baseSources.map((s) => ({
+          ...s,
+          id: mapIt(s.id, 'src'),
+          channelId,
+          era: remapCat(s.era),
+          updatedAt: now,
+        }))
       );
       await db.episodes.bulkPut(
         baseEps.map((e) => ({
           ...e,
           id: mapIt(e.id, 'ep'),
           channelId,
+          era: remapCat(e.era),
           sourceIds: e.sourceIds.map((sid) => idMap.get(sid) ?? '').filter(Boolean),
           updatedAt: now,
         }))
@@ -2670,6 +3225,7 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
           ...i,
           id: createId('idea'),
           channelId,
+          historicalPeriod: remapCat(i.historicalPeriod),
           linkedEpisodeId: idMap.get(i.linkedEpisodeId) ?? '',
           updatedAt: now,
         }))
@@ -2709,6 +3265,7 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
           ...ev,
           id: createId('evt'),
           channelId,
+          era: remapCat(ev.era),
           linkedEpisodeIds: ev.linkedEpisodeIds.map((id) => idMap.get(id) ?? '').filter(Boolean),
           updatedAt: now,
         }))
@@ -2748,10 +3305,10 @@ export async function resetChannelToSample(channelId: string): Promise<void> {
 
 export async function resetWorkspaceToSample(): Promise<void> {
   const currentSettings = await db.settings.get('singleton');
-  const seed = getSeedData();
+  const neutralSeed = getNeutralStarterSeedData();
   const preservedSettings: WorkspaceSettings = {
-    ...seed.settings,
-    activeChannelId: DEFAULT_CHANNEL_ID,
+    ...neutralSeed.settings,
+    activeChannelId: neutralSeed.channels[0].id,
     language: currentSettings?.language ?? 'en',
     theme: currentSettings?.theme ?? 'light',
     updatedAt: Date.now(),
@@ -2762,6 +3319,8 @@ export async function resetWorkspaceToSample(): Promise<void> {
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
       await db.channels.clear();
+      await db.categories.clear();
+      await db.promptTemplates.clear();
       await db.ideas.clear();
       await db.episodes.clear();
       await db.sources.clear();
@@ -2778,22 +3337,13 @@ export async function resetWorkspaceToSample(): Promise<void> {
       await db.customDatabases.clear();
       await db.customRecords.clear();
 
-      await db.channels.bulkPut(seed.channels);
-      await db.ideas.bulkPut(seed.ideas);
-      await db.episodes.bulkPut(seed.episodes);
-      await db.sources.bulkPut(seed.sources);
-      await db.assets.bulkPut(seed.assets);
-      await db.competitors.bulkPut(seed.competitors);
-      await db.competitorVideos.bulkPut(seed.competitorVideos);
-      await db.analytics.bulkPut(seed.analytics);
-      await db.timelineEvents.bulkPut(seed.timelineEvents);
-      await db.tasks.bulkPut(seed.tasks);
-      await db.notes.bulkPut(seed.notes);
-      await db.propertyDefs.bulkPut(seed.propertyDefs);
-      await db.savedViews.bulkPut(seed.savedViews);
-      await db.templates.bulkPut(seed.templates);
-      await db.customDatabases.bulkPut(seed.customDatabases);
-      await db.customRecords.bulkPut(seed.customRecords);
+      await db.channels.bulkPut(neutralSeed.channels);
+      await db.categories.bulkPut(neutralSeed.categories);
+      await db.promptTemplates.bulkPut(neutralSeed.promptTemplates);
+      await db.ideas.bulkPut(neutralSeed.ideas);
+      await db.episodes.bulkPut(neutralSeed.episodes);
+      await db.propertyDefs.bulkPut(neutralSeed.propertyDefs);
+      await db.savedViews.bulkPut(neutralSeed.savedViews);
       await db.settings.put(preservedSettings);
     }
   );
@@ -2804,14 +3354,14 @@ export async function clearAllWorkspaceData(): Promise<void> {
   const now = Date.now();
   const starterChannel: Channel = {
     id: createId('ch'),
-    name: currentSettings?.channelName || 'My History Channel',
-    creatorName: currentSettings?.creatorName || 'Editorial Studio',
+    name: currentSettings?.channelName || 'My YouTube Channel',
+    creatorName: currentSettings?.creatorName || 'Creator Studio',
     logo: '',
-    banner: 'library',
+    banner: 'slate',
     description: '',
     language: currentSettings?.language ?? 'en',
-    country: 'United States',
-    niche: 'History Documentaries',
+    country: '',
+    niche: '',
     url: '',
     timezone: 'UTC',
     currency: 'USD',
@@ -2822,6 +3372,9 @@ export async function clearAllWorkspaceData(): Promise<void> {
       notes: '',
     },
     contentStrategy: '',
+    targetAudience: '',
+    contentStyle: '',
+    toneOfVoice: '',
     pinned: true,
     archived: false,
     createdAt: now,
@@ -2833,6 +3386,8 @@ export async function clearAllWorkspaceData(): Promise<void> {
     ALL_DATA_TABLES.map((fn) => fn()),
     async () => {
       await db.channels.clear();
+      await db.categories.clear();
+      await db.promptTemplates.clear();
       await db.ideas.clear();
       await db.episodes.clear();
       await db.sources.clear();

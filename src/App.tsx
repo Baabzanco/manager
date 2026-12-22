@@ -32,12 +32,21 @@ import type {
   PageTemplate,
   ProductionAsset,
   ProductionTask,
+  PromptTemplate,
   ResearchSource,
   SavedDatabaseView,
   TimelineEvent,
+  WorkspaceCategory,
   WorkspaceNote,
   WorkspaceSettings,
 } from './types/workspace';
+import {
+  getAvailableCategories,
+  getChannelCategories,
+  isDuplicateCategoryName,
+} from './utils/categoryHelpers';
+import { getAvailablePromptTemplates } from './utils/promptTemplateHelpers';
+import type { CategoryUsageStats } from './components/categories/CategoryModal';
 import type { WorkspaceDataset } from './utils/notionEngine';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
@@ -69,7 +78,7 @@ import { ChannelEditorModal } from './components/channels/ChannelEditorModal';
 const FALLBACK_SETTINGS: WorkspaceSettings = {
   id: 'singleton',
   activeChannelId: DEFAULT_CHANNEL_ID,
-  channelName: 'History Creator HQ',
+  channelName: 'Creator Studio HQ',
   creatorName: 'Editorial Studio',
   language: 'en',
   theme: 'light',
@@ -117,6 +126,7 @@ export default function App() {
 
   const settingsRecord = useLiveQuery(() => db.settings.get('singleton'), []);
   const allChannels = useLiveQuery(() => db.channels.toArray(), []) ?? [];
+  const rawCategories = useLiveQuery(() => db.categories.toArray(), []) ?? [];
   const rawIdeas = useLiveQuery(() => db.ideas.toArray(), []) ?? [];
   const rawEpisodes = useLiveQuery(() => db.episodes.toArray(), []) ?? [];
   const rawSources = useLiveQuery(() => db.sources.toArray(), []) ?? [];
@@ -130,6 +140,7 @@ export default function App() {
   const rawPropertyDefs = useLiveQuery(() => db.propertyDefs.toArray(), []) ?? [];
   const rawSavedViews = useLiveQuery(() => db.savedViews.toArray(), []) ?? [];
   const rawTemplates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
+  const rawPromptTemplates = useLiveQuery(() => db.promptTemplates.toArray(), []) ?? [];
   const rawCustomDatabases = useLiveQuery(() => db.customDatabases.toArray(), []) ?? [];
   const rawCustomRecords = useLiveQuery(() => db.customRecords.toArray(), []) ?? [];
 
@@ -154,6 +165,69 @@ export default function App() {
   const t = translations[language];
 
   // Strictly filter collections by activeChannelId
+  const channelCategories = useMemo(
+    () => getChannelCategories(rawCategories, activeChannelId),
+    [rawCategories, activeChannelId]
+  );
+  const availableCategories = useMemo(
+    () => getAvailableCategories(rawCategories, activeChannelId),
+    [rawCategories, activeChannelId]
+  );
+  const defaultCategoryId = channelCategories[0]?.id ?? availableCategories[0]?.id ?? '';
+
+  // Count usage across all records so General category counts are exact across channels
+  const usageByCategoryId = useMemo<Record<string, CategoryUsageStats>>(() => {
+    const map: Record<string, CategoryUsageStats> = {};
+    const ensure = (id: string) => {
+      if (!map[id]) {
+        map[id] = { ideas: 0, videos: 0, sources: 0, events: 0, total: 0 };
+      }
+      return map[id];
+    };
+    for (const i of rawIdeas) {
+      if (i.historicalPeriod) {
+        const s = ensure(i.historicalPeriod);
+        s.ideas += 1;
+        s.total += 1;
+      }
+    }
+    for (const ep of rawEpisodes) {
+      if (ep.era) {
+        const s = ensure(ep.era);
+        s.videos += 1;
+        s.total += 1;
+      }
+    }
+    for (const src of rawSources) {
+      if (src.era) {
+        const s = ensure(src.era);
+        s.sources += 1;
+        s.total += 1;
+      }
+    }
+    for (const evt of rawTimelineEvents) {
+      if (evt.era) {
+        const s = ensure(evt.era);
+        s.events += 1;
+        s.total += 1;
+      }
+    }
+    return map;
+  }, [rawIdeas, rawEpisodes, rawSources, rawTimelineEvents]);
+
+  const sanitizeCategoryIdForChannel = useCallback(
+    (categoryId: string): string => {
+      if (!categoryId) return '';
+      const found = rawCategories.find((c) => c.id === categoryId);
+      if (!found) return categoryId;
+      if (found.channelId && found.channelId !== activeChannelId) {
+        return '';
+      }
+      return categoryId;
+    },
+    [rawCategories, activeChannelId]
+  );
+
   const ideas = useMemo(
     () => rawIdeas.filter((i) => i.channelId === activeChannelId),
     [rawIdeas, activeChannelId]
@@ -162,7 +236,6 @@ export default function App() {
     () => rawEpisodes.filter((e) => e.channelId === activeChannelId),
     [rawEpisodes, activeChannelId]
   );
-  const sources = useLiveQuery(() => db.sources.toArray(), []) ?? [];
   const filteredSources = useMemo(
     () => rawSources.filter((s) => s.channelId === activeChannelId),
     [rawSources, activeChannelId]
@@ -206,6 +279,10 @@ export default function App() {
   const templates = useMemo(
     () => rawTemplates.filter((tpl) => tpl.channelId === activeChannelId),
     [rawTemplates, activeChannelId]
+  );
+  const availablePromptTemplates = useMemo(
+    () => getAvailablePromptTemplates(rawPromptTemplates, activeChannelId),
+    [rawPromptTemplates, activeChannelId]
   );
   const customDatabases = useMemo(
     () => rawCustomDatabases.filter((cdb) => cdb.channelId === activeChannelId),
@@ -429,9 +506,113 @@ export default function App() {
     await db.templates.delete(id);
   };
 
+  // Prompt Templates CRUD (strict channel / general scope isolation)
+  const handleSavePromptTemplate = useCallback(
+    async (tpl: PromptTemplate) => {
+      const normalizedChannelId = tpl.channelId ?? null;
+      if (normalizedChannelId !== null && normalizedChannelId !== activeChannelId) {
+        pushToast(t.channels.isolationErrorToast, 'error');
+        return;
+      }
+      await db.promptTemplates.put({
+        ...tpl,
+        channelId: normalizedChannelId,
+        updatedAt: Date.now(),
+      });
+    },
+    [activeChannelId, t, pushToast]
+  );
+
+  const handleDeletePromptTemplate = useCallback(
+    async (id: string) => {
+      const target = rawPromptTemplates.find((p) => p.id === id);
+      if (!target) return;
+      if (target.channelId && target.channelId !== activeChannelId) {
+        pushToast(t.channels.isolationErrorToast, 'error');
+        return;
+      }
+      await db.promptTemplates.delete(id);
+    },
+    [activeChannelId, rawPromptTemplates, t, pushToast]
+  );
+
+  // Categories CRUD (strict scope isolation + safe delete/reassign)
+  const handleSaveCategory = useCallback(
+    async (cat: WorkspaceCategory, isNew: boolean) => {
+      const normalizedChannelId = cat.channelId ?? null;
+      if (normalizedChannelId !== null && normalizedChannelId !== activeChannelId) {
+        pushToast(t.common.cancel, 'error');
+        return;
+      }
+      if (
+        isDuplicateCategoryName(
+          cat.name,
+          normalizedChannelId,
+          rawCategories,
+          isNew ? undefined : cat.id
+        )
+      ) {
+        pushToast(t.categories.duplicateError, 'error');
+        return;
+      }
+      const now = Date.now();
+      await db.categories.put({
+        ...cat,
+        channelId: normalizedChannelId,
+        name: cat.name.trim(),
+        createdAt: isNew ? now : cat.createdAt ?? now,
+        updatedAt: now,
+      });
+      pushToast(isNew ? t.categories.createdToast : t.categories.updatedToast);
+    },
+    [activeChannelId, rawCategories, t, pushToast]
+  );
+
+  const handleDeleteCategory = useCallback(
+    async (id: string, reassignToId: string) => {
+      const target = rawCategories.find((c) => c.id === id);
+      if (!target) return;
+      if (target.channelId && target.channelId !== activeChannelId) {
+        pushToast(t.common.cancel, 'error');
+        return;
+      }
+      const safeReassign = reassignToId ? sanitizeCategoryIdForChannel(reassignToId) : '';
+      const now = Date.now();
+      await db.transaction(
+        'rw',
+        [db.categories, db.ideas, db.episodes, db.sources, db.timelineEvents],
+        async () => {
+          await db.ideas
+            .where('historicalPeriod')
+            .equals(id)
+            .modify({ historicalPeriod: safeReassign, updatedAt: now });
+          await db.episodes
+            .where('era')
+            .equals(id)
+            .modify({ era: safeReassign, updatedAt: now });
+          await db.sources
+            .where('era')
+            .equals(id)
+            .modify({ era: safeReassign, updatedAt: now });
+          await db.timelineEvents
+            .where('era')
+            .equals(id)
+            .modify({ era: safeReassign, updatedAt: now });
+          await db.categories.delete(id);
+        }
+      );
+      pushToast(t.categories.deletedToast);
+    },
+    [activeChannelId, rawCategories, sanitizeCategoryIdForChannel, t, pushToast]
+  );
+
   // Ideas CRUD & Promotion
   const handleSaveIdea = async (idea: ContentIdea) => {
-    await db.ideas.put({ ...idea, channelId: activeChannelId });
+    await db.ideas.put({
+      ...idea,
+      channelId: activeChannelId,
+      historicalPeriod: sanitizeCategoryIdForChannel(idea.historicalPeriod),
+    });
   };
 
   const handleDeleteIdea = async (id: string) => {
@@ -445,7 +626,7 @@ export default function App() {
       channelId: activeChannelId,
       title: '',
       civilization: '',
-      historicalPeriod: 'antiquity',
+      historicalPeriod: defaultCategoryId,
       storyAngle: '',
       demand: 'medium',
       competition: 'low',
@@ -479,7 +660,7 @@ export default function App() {
       hook: idea.storyAngle || '',
       thumbnailConcept: '',
       youtubeUrl: '',
-      coverId: 'relief',
+      coverId: 'slate',
       sourceIds: [],
       customProperties: {},
       blocks:
@@ -517,7 +698,7 @@ export default function App() {
       channelId: activeChannelId,
       title: '',
       series: '',
-      era: 'antiquity',
+      era: defaultCategoryId,
       stage: 'idea',
       format: 'documentary',
       targetDate: '',
@@ -525,7 +706,7 @@ export default function App() {
       hook: '',
       thumbnailConcept: '',
       youtubeUrl: '',
-      coverId: 'relief',
+      coverId: 'slate',
       sourceIds: [],
       customProperties: {},
       blocks: [
@@ -546,8 +727,8 @@ export default function App() {
       title: tpl.name ? `${tpl.name}` : '',
       series: tpl.defaultSeries || '',
       format: tpl.defaultFormat || 'documentary',
-      era: tpl.defaultEra || 'antiquity',
-      coverId: tpl.coverId || 'relief',
+      era: tpl.defaultEra || defaultCategoryId,
+      coverId: tpl.coverId || 'slate',
       blocks: tpl.blocks.map((b) => ({ ...b, id: createId('blk') })),
     });
     setActiveSection('episodes');
@@ -600,7 +781,11 @@ export default function App() {
   };
 
   const handleUpdateEpisode = async (episode: Episode) => {
-    await db.episodes.put({ ...episode, channelId: activeChannelId });
+    await db.episodes.put({
+      ...episode,
+      channelId: activeChannelId,
+      era: sanitizeCategoryIdForChannel(episode.era),
+    });
   };
 
   const handleDeleteEpisode = async (id: string) => {
@@ -610,7 +795,11 @@ export default function App() {
 
   // Source CRUD
   const handleSaveSource = async (source: ResearchSource) => {
-    await db.sources.put({ ...source, channelId: activeChannelId });
+    await db.sources.put({
+      ...source,
+      channelId: activeChannelId,
+      era: sanitizeCategoryIdForChannel(source.era),
+    });
   };
 
   const handleDeleteSource = async (id: string) => {
@@ -658,7 +847,7 @@ export default function App() {
       channelId: activeChannelId,
       title: video.title,
       civilization: video.topic,
-      historicalPeriod: 'antiquity',
+      historicalPeriod: defaultCategoryId,
       storyAngle: video.takeaways,
       demand: 'high',
       competition: 'medium',
@@ -684,7 +873,11 @@ export default function App() {
 
   // Timeline CRUD
   const handleSaveEvent = async (evt: TimelineEvent) => {
-    await db.timelineEvents.put({ ...evt, channelId: activeChannelId });
+    await db.timelineEvents.put({
+      ...evt,
+      channelId: activeChannelId,
+      era: sanitizeCategoryIdForChannel(evt.era),
+    });
   };
 
   const handleDeleteEvent = async (id: string) => {
@@ -706,7 +899,7 @@ export default function App() {
       hook: evt.significance || '',
       thumbnailConcept: '',
       youtubeUrl: '',
-      coverId: 'atlas',
+      coverId: 'slate',
       sourceIds: [],
       customProperties: {},
       blocks: [
@@ -824,7 +1017,7 @@ export default function App() {
         channelId: activeChannelId,
         title: tpl.name || '',
         civilization: tpl.defaultSeries || '',
-        historicalPeriod: tpl.defaultEra || 'antiquity',
+        historicalPeriod: tpl.defaultEra || defaultCategoryId,
         storyAngle: tpl.description || '',
         demand: 'medium',
         competition: 'low',
@@ -875,7 +1068,7 @@ export default function App() {
       channelId: activeChannelId,
       databaseId: targetDb.id,
       title: tpl.name || '',
-      coverId: tpl.coverId || 'relief',
+      coverId: tpl.coverId || 'slate',
       properties: {},
       blocks: tpl.blocks.map((b) => ({ ...b, id: createId('blk') })),
       createdAt: now,
@@ -900,7 +1093,7 @@ export default function App() {
         title: '',
         author: '',
         sourceType: 'primary',
-        era: 'antiquity',
+        era: defaultCategoryId,
         region: '',
         yearPeriod: '',
         verification: 'cross_check',
@@ -1316,6 +1509,12 @@ export default function App() {
             <IdeasView
               ideas={ideas}
               episodes={activeEpisodes}
+              activeChannelId={activeChannelId}
+              categories={availableCategories}
+              allCategories={rawCategories}
+              usageByCategoryId={usageByCategoryId}
+              onSaveCategory={handleSaveCategory}
+              onDeleteCategory={handleDeleteCategory}
               customProperties={propsByDb.ideas ?? []}
               allCustomDatabases={customDatabases}
               savedViews={viewsByDb.ideas ?? []}
@@ -1341,6 +1540,7 @@ export default function App() {
           {activeSection === 'episodes' && (
             <EpisodesView
               episodes={episodes}
+              categories={availableCategories}
               customProperties={propsByDb.episodes ?? []}
               allCustomDatabases={customDatabases}
               savedViews={viewsByDb.episodes ?? []}
@@ -1364,6 +1564,7 @@ export default function App() {
           {activeSection === 'calendar' && (
             <CalendarView
               episodes={activeEpisodes}
+              categories={availableCategories}
               language={language}
               t={t}
               onOpenEpisode={setOpenEpisodeId}
@@ -1376,6 +1577,12 @@ export default function App() {
             <SourcesView
               sources={activeSources}
               episodes={activeEpisodes}
+              activeChannelId={activeChannelId}
+              categories={availableCategories}
+              allCategories={rawCategories}
+              usageByCategoryId={usageByCategoryId}
+              onSaveCategory={handleSaveCategory}
+              onDeleteCategory={handleDeleteCategory}
               customProperties={propsByDb.sources ?? []}
               allCustomDatabases={customDatabases}
               savedViews={viewsByDb.sources ?? []}
@@ -1436,6 +1643,7 @@ export default function App() {
             <AnalyticsView
               snapshots={analytics}
               episodes={activeEpisodes}
+              categories={availableCategories}
               currency={activeChannel?.currency ?? 'USD'}
               t={t}
               onSaveSnapshot={handleSaveAnalytics}
@@ -1452,6 +1660,12 @@ export default function App() {
             <TimelineView
               events={timelineEvents}
               episodes={activeEpisodes}
+              activeChannelId={activeChannelId}
+              categories={availableCategories}
+              allCategories={rawCategories}
+              usageByCategoryId={usageByCategoryId}
+              onSaveCategory={handleSaveCategory}
+              onDeleteCategory={handleDeleteCategory}
               t={t}
               onSaveEvent={handleSaveEvent}
               onDeleteEvent={handleDeleteEvent}
@@ -1501,10 +1715,17 @@ export default function App() {
           {activeSection === 'templates' && (
             <TemplatesView
               templates={templates}
+              promptTemplates={availablePromptTemplates}
+              activeChannel={activeChannel}
+              activeChannelId={activeChannelId}
+              categories={availableCategories}
+              language={language}
               t={t}
               onSaveTemplate={handleSaveTemplate}
               onDeleteTemplate={handleDeleteTemplate}
               onUseTemplate={handleUseTemplate}
+              onSavePromptTemplate={handleSavePromptTemplate}
+              onDeletePromptTemplate={handleDeletePromptTemplate}
               onToast={pushToast}
             />
           )}
@@ -1536,6 +1757,13 @@ export default function App() {
             <SettingsView
               settings={settings}
               activeChannel={activeChannel}
+              activeChannelId={activeChannelId}
+              categories={availableCategories}
+              channelCategories={channelCategories}
+              allCategories={rawCategories}
+              usageByCategoryId={usageByCategoryId}
+              onSaveCategory={handleSaveCategory}
+              onDeleteCategory={handleDeleteCategory}
               ideas={ideas}
               episodes={episodes}
               sources={filteredSources}
@@ -1563,8 +1791,16 @@ export default function App() {
       {activeEpisode && (
         <EpisodeDetailModal
           episode={activeEpisode}
+          activeChannel={activeChannel}
+          activeChannelId={activeChannelId}
+          categories={availableCategories}
+          allCategories={rawCategories}
+          usageByCategoryId={usageByCategoryId}
+          onSaveCategory={handleSaveCategory}
+          onDeleteCategory={handleDeleteCategory}
           customProperties={propsByDb.episodes ?? []}
           templates={templates}
+          promptTemplates={availablePromptTemplates}
           dataset={dataset}
           sources={activeSources}
           assets={activeAssets}
@@ -1601,6 +1837,7 @@ export default function App() {
         t={t}
         channels={activeChannels}
         activeChannelId={activeChannelId}
+        categories={availableCategories}
         onSwitchChannel={handleSwitchChannel}
         ideas={ideas}
         episodes={episodes}

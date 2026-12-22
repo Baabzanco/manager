@@ -39,10 +39,12 @@ import type {
   ResearchSource,
   ThemeMode,
   TimelineEvent,
+  WorkspaceCategory,
   WorkspaceNote,
 } from '../../types/workspace';
 import type { Translations } from '../../i18n/translations';
 import { extractBlocksText } from '../../utils/notionEngine';
+import { resolveCategoryLabel } from '../../utils/categoryHelpers';
 
 export type SearchResultKind =
   | 'episode'
@@ -80,6 +82,7 @@ interface CommandPaletteProps {
   t: Translations;
   channels: Channel[];
   activeChannelId: string;
+  categories?: WorkspaceCategory[];
   onSwitchChannel: (channelId: string) => void;
   ideas: ContentIdea[];
   episodes: Episode[];
@@ -104,6 +107,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   t,
   channels,
   activeChannelId,
+  categories = [],
   onSwitchChannel,
   ideas,
   episodes,
@@ -253,18 +257,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     for (const ep of episodes) {
       const blocksText = extractBlocksText(ep.blocks).toLowerCase();
+      const catLabel = resolveCategoryLabel(ep.era, categories, t.eras, '');
       if (
         !q ||
         ep.title.toLowerCase().includes(q) ||
         ep.series.toLowerCase().includes(q) ||
         ep.hook.toLowerCase().includes(q) ||
+        catLabel.toLowerCase().includes(q) ||
         blocksText.includes(q)
       ) {
         recordItems.push({
           key: `episode:${ep.id}`,
           group: 'record',
           title: ep.title || t.common.untitled,
-          subtitle: `${t.nav.episodes} · ${t.stages[ep.stage]}${ep.archived ? ` · ${t.common.archived}` : ''}`,
+          subtitle: `${t.nav.episodes} · ${t.stages[ep.stage]}${catLabel ? ` · ${catLabel}` : ''}${ep.archived ? ` · ${t.common.archived}` : ''}`,
           icon: <Film className={iconCls} />,
           onRun: () => onSelect('episode', ep.id),
         });
@@ -273,19 +279,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     for (const idea of ideas) {
       const blocksText = extractBlocksText(idea.blocks ?? []).toLowerCase();
+      const catLabel = resolveCategoryLabel(idea.historicalPeriod, categories, t.eras, '');
       if (
         !q ||
         idea.title.toLowerCase().includes(q) ||
         idea.civilization.toLowerCase().includes(q) ||
         idea.storyAngle.toLowerCase().includes(q) ||
         idea.notes.toLowerCase().includes(q) ||
+        catLabel.toLowerCase().includes(q) ||
         blocksText.includes(q)
       ) {
         recordItems.push({
           key: `idea:${idea.id}`,
           group: 'record',
           title: idea.title || t.common.untitled,
-          subtitle: `${t.nav.ideas} · ${idea.civilization || t.ideaStatuses[idea.status]}`,
+          subtitle: `${t.nav.ideas} · ${idea.civilization || catLabel || t.ideaStatuses[idea.status]}`,
           icon: <Lightbulb className={iconCls} />,
           onRun: () => onSelect('idea', idea.id),
         });
@@ -293,18 +301,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     for (const src of sources) {
+      const catLabel = resolveCategoryLabel(src.era, categories, t.eras, '');
       if (
         !q ||
         src.title.toLowerCase().includes(q) ||
         src.author.toLowerCase().includes(q) ||
         src.region.toLowerCase().includes(q) ||
-        src.notes.toLowerCase().includes(q)
+        src.notes.toLowerCase().includes(q) ||
+        catLabel.toLowerCase().includes(q)
       ) {
         recordItems.push({
           key: `source:${src.id}`,
           group: 'record',
           title: src.title || t.common.untitled,
-          subtitle: `${t.nav.sources} · ${src.author || t.sourceTypes[src.sourceType]}`,
+          subtitle: `${t.nav.sources} · ${src.author || catLabel || t.sourceTypes[src.sourceType]}`,
           icon: <BookOpen className={iconCls} />,
           onRun: () => onSelect('source', src.id),
         });
@@ -343,17 +353,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     for (const evt of timelineEvents) {
+      const catLabel = resolveCategoryLabel(evt.era, categories, t.eras, '');
       if (
         !q ||
         evt.title.toLowerCase().includes(q) ||
         evt.yearLabel.toLowerCase().includes(q) ||
-        evt.region.toLowerCase().includes(q)
+        evt.region.toLowerCase().includes(q) ||
+        catLabel.toLowerCase().includes(q)
       ) {
         recordItems.push({
           key: `event:${evt.id}`,
           group: 'record',
           title: evt.title,
-          subtitle: `${t.nav.timeline} · ${evt.yearLabel}`,
+          subtitle: `${t.nav.timeline} · ${evt.yearLabel}${catLabel ? ` · ${catLabel}` : ''}`,
           icon: <Clock className={iconCls} />,
           onRun: () => onSelect('event', evt.id),
         });
@@ -441,6 +453,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     theme,
     channels,
     activeChannelId,
+    categories,
     ideas,
     episodes,
     sources,
