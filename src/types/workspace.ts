@@ -9,6 +9,17 @@ export interface PublishingSchedule {
   notes: string;
 }
 
+export interface WorkspaceCategory {
+  id: string;
+  channelId?: string | null; // null or undefined => General / public category
+  name: string;
+  description?: string;
+  color?: string;
+  icon?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Channel {
   id: string;
   name: string;
